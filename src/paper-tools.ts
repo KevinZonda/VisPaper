@@ -4,6 +4,19 @@ import { z } from "zod";
 import { jsonSchema, inlineImagePattern, type PaperSource, type Analysis } from "./schema.js";
 import type { DomainTool } from "./providers.js";
 import { findSourceSpans } from "./grounding.js";
+import type { BackgroundSource } from "./background-schema.js";
+
+export function backgroundTools(sources: BackgroundSource[]): DomainTool[] {
+  const schema = z.object({ sourceId: z.string(), page: z.number().int().positive(), offset: z.number().int().min(0).default(0) }).strict();
+  return [{ name: "read_background_page", description: "Read up to 8000 characters from a fetched background paper. These are separate sources, not evidence for the current paper's results.", parameters: jsonSchema(schema),
+    async execute(args, signal) {
+      signal?.throwIfAborted();
+      const { sourceId, page: number, offset } = schema.parse(args);
+      const page = sources.find(source => source.id === sourceId)?.pages.find(page => page.number === number);
+      if (!page) throw new Error("Unknown background source page");
+      return { data: { sourceId, page: number, offset, text: page.text.slice(offset, offset + 8000), nextOffset: offset + 8000 < page.text.length ? offset + 8000 : null } };
+    } }];
+}
 
 export function paperTools(options: {
   source: PaperSource;

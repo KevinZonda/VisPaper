@@ -5,6 +5,7 @@ export interface BridgeJob {
   status: "running" | "complete" | "failed" | "cancelled";
   logs: string[];
   error?: string;
+  reused?: boolean;
 }
 export interface BridgeSession {
   protocol: 1;

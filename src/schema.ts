@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { backgroundSchema, conceptPlanSchema, readingContextSchema, type Background, type ReadingContext } from "./background-schema.js";
 
 const text = z.string().min(1).max(6000);
 const ids = z.array(z.string().min(1)).min(1).max(30);
@@ -31,6 +32,7 @@ export const analysisSchema = z
     subtitle: text,
     oneSentence: text,
     prerequisites: z.array(text).max(8),
+    concepts: z.array(conceptPlanSchema).max(6).optional(),
   evidence: z.array(evidenceSchema).min(6).max(100),
     claims: z.array(claimSchema).min(6).max(35),
   })
@@ -244,7 +246,7 @@ interface ReportBase {
   verification: { passed: boolean; checks: string[]; warnings: string[] };
 }
 export interface ReportV1 extends ReportBase { version: 1; narrative: LegacyNarrative; }
-export interface ReportV2 extends ReportBase { version: 2; narrative: BlockNarrative; }
+export interface ReportV2 extends ReportBase { version: 2; narrative: BlockNarrative; background?: Background; readingContext?: ReadingContext; }
 export type Report = ReportV1 | ReportV2;
 
 // Reports are also opened directly in the browser, outside the generation pipeline.
@@ -290,7 +292,7 @@ export const reportV1Schema = z.object({
   }).strict(),
 }).strict();
 export const reportV2Schema = reportV1Schema.extend({
-  version: z.literal(2), narrative: narrativeSchema,
+  version: z.literal(2), narrative: narrativeSchema, background: backgroundSchema.optional(), readingContext: readingContextSchema.optional(),
 }).strict();
 export const reportSchema = z.discriminatedUnion("version", [reportV1Schema, reportV2Schema]);
 

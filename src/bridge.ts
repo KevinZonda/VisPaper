@@ -1,24 +1,25 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
+import { mkdir, readFile, writeFile, rename } from "node:fs/promises";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import type { Config } from "./config.js";
 import { getProfile } from "./config.js";
 import { createAIProvider } from "./provider-factory.js";
-import { prepareInput } from "./input.js";
+import { prepareInput, inputURL } from "./input.js";
 import { explainPaper } from "./pipeline.js";
 import { parseReport } from "./report.js";
 import { createPortableReport } from "./portable.js";
 import { connectionUrl, defaultViewerUrl, type BridgeJob } from "./bridge-protocol.js";
+import { readingContextSchema, type ReadingContext } from "./background-schema.js";
 
 const readerSchema = z.object({
   audience: z.string().trim().min(1).max(2000).optional(),
   minutes: z.number().int().min(3).max(60).optional(),
   language: z.enum(["zh", "en"]).optional(),
 }).strict();
-const urlJobSchema = readerSchema.extend({ url: z.url().max(4096).refine(value => {
+const urlJobSchema = readerSchema.extend({ readingContext: readingContextSchema.optional(), url: z.url().max(4096).refine(value => {
   const url = new URL(value);
   return url.protocol === "https:" && !url.username && !url.password;
 }, "请输入 HTTPS PDF 或 arXiv 链接") });
@@ -26,6 +27,7 @@ type Reader = Config["reader"];
 export interface BridgeTask {
   input: string; output: string; reader: Reader; signal: AbortSignal;
   log: (message: string) => void;
+  readingContext?: ReadingContext;
 }
 export interface BridgeOptions {
   config: Config;
@@ -61,6 +63,7 @@ export async function executeBridgeTask(config: Config, task: BridgeTask): Promi
     excerpts: connection(config.pipeline.excerpts), writer: connection(config.pipeline.narrative),
     reviewer: config.pipeline.review === null ? undefined : connection(config.pipeline.review),
     reader: task.reader, format: "json", signal: task.signal, log: task.log, agent: config.agent,
+    readingContext: task.readingContext,
   });
 }
 export async function startBridge(options: BridgeOptions) {
@@ -148,7 +151,7 @@ export async function startBridge(options: BridgeOptions) {
         admitting = true;
         try {
           const id = randomUUID(), output = join(options.output, id);
-          let input: string, reader: Reader;
+          let input: string, reader: Reader, readingContext: ReadingContext | undefined, libraryFile: string | undefined;
           if (request.headers["content-type"]?.split(";")[0] === "application/pdf") {
             const raw = Object.fromEntries(url.searchParams);
             if (raw.minutes !== undefined) (raw as Record<string, unknown>).minutes = Number(raw.minutes);
@@ -160,8 +163,20 @@ export async function startBridge(options: BridgeOptions) {
             await writeFile(input, pdf);
           } else if (request.headers["content-type"]?.split(";")[0] === "application/json") {
             const data = urlJobSchema.parse(JSON.parse((await body(request, 16384)).toString("utf8")));
-            const { url: inputUrl, ...overrides } = data;
+            const { url: inputUrl, readingContext: context, ...overrides } = data;
             input = inputUrl; reader = { ...options.config.reader, ...overrides };
+            readingContext = context;
+            if (context) {
+              const key = createHash("sha256").update(JSON.stringify({ url: inputURL(input)!.href, reader, pipeline: options.config.pipeline })).digest("hex");
+              libraryFile = join(options.output, ".library", `${key}.json`);
+              try {
+                const saved = parseReport(JSON.parse(await readFile(libraryFile, "utf8")), true);
+                if (saved.version === 2) saved.readingContext = context;
+                reports.set(id, JSON.stringify(saved));
+                const job: BridgeJob = { id, status: "complete", reused: true, logs: ["已打开已有原论文解读"] };
+                jobs.set(id, job); json(response, 200, job); return;
+              } catch { /* Missing or invalid cached reports are generated again. */ }
+            }
           } else throw new HttpError(415, "Use application/json or application/pdf");
           if (closing) throw new HttpError(503, "Bridge is shutting down");
           const controller = new AbortController(); active = controller;
@@ -169,10 +184,16 @@ export async function startBridge(options: BridgeOptions) {
           jobs.set(id, job);
           const log = (message: string) => { job.logs.push(message.slice(0, 4000)); job.logs.splice(0, Math.max(0, job.logs.length - 100)); };
           work = Promise.resolve().then(async () => {
-            await (options.execute ?? ((task) => executeBridgeTask(options.config, task)))({ input, output, reader, signal: controller.signal, log });
+            await (options.execute ?? ((task) => executeBridgeTask(options.config, task)))({ input, output, reader, signal: controller.signal, log, readingContext });
             if (controller.signal.aborted) throw new Error("Cancelled");
-            const text = await readFile(join(output, "report.portable.json"), "utf8");
-            parseReport(JSON.parse(text), true);
+            let text = await readFile(join(output, "report.portable.json"), "utf8");
+            const report = parseReport(JSON.parse(text), true);
+            if (readingContext && report.version === 2) { report.readingContext = readingContext; text = JSON.stringify(report); }
+            if (libraryFile) {
+              await mkdir(dirname(libraryFile), { recursive: true });
+              const temp = `${libraryFile}.${id}.tmp`;
+              await writeFile(temp, text); await rename(temp, libraryFile);
+            }
             reports.set(id, text); job.status = "complete"; log("讲解已生成");
           }).catch(error => {
             job.status = controller.signal.aborted ? "cancelled" : "failed";

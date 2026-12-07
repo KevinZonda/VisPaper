@@ -5,11 +5,13 @@ import { visualEntries } from "./content.js";
 import { chartSpec } from "./charts.js";
 import { layoutDiagram } from "./diagram.js";
 import { renderInlineMath } from "./format.js";
+import { mountConcepts, type ConceptActions } from "./concept-reader.js";
 
-export function mountReader(container: HTMLElement, report: Report): () => void {
+export function mountReader(container: HTMLElement, report: Report, actions: ConceptActions = {}): () => void {
   const controller = new AbortController();
   const { signal } = controller;
   const cleanups: (() => void)[] = [];
+  cleanups.push(mountConcepts(container, report, actions));
   let disposed = false;
   const dialog = container.querySelector<HTMLDialogElement>("#evidence-dialog")!;
   function openEvidence(pageNumber: number, evidenceId?: string): void {

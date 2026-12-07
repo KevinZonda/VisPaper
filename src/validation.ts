@@ -1,5 +1,6 @@
 import type { Analysis, Narrative, PaperSource } from "./schema.js";
 import { sectionBlocks, sectionClaimIds } from "./content.js";
+import { validateConceptPlans } from "./background.js";
 
 export const normalize = (s: string): string =>
   s
@@ -14,6 +15,7 @@ function unique(values: string[], label: string, errors: string[]): void {
 
 export function validateAnalysis(a: Analysis, source: PaperSource): string[] {
   const errors: string[] = [];
+  errors.push(...validateConceptPlans(a.concepts ?? [], a, source));
   unique(
     a.evidence.map((e) => e.id),
     "evidence",

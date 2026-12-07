@@ -1,6 +1,7 @@
 import { reportSchema, inlineImagePattern, type Report } from "./schema.js";
 import { validateAnalysis, validateNarrative } from "./validation.js";
 import { visualEntries } from "./content.js";
+import { validateBackground } from "./background.js";
 
 /** Validate the full artifact at both the CLI and Viewer boundary. */
 export function parseReport(value: unknown, portable = false, allowDraft = false): Report {
@@ -17,6 +18,7 @@ export function parseReport(value: unknown, portable = false, allowDraft = false
   const errors = [
     ...validateAnalysis(report.analysis, report.source),
     ...validateNarrative(report.narrative, report.analysis, report.source),
+    ...(report.version === 2 && report.background ? validateBackground(report.background, report.analysis, report.source) : []),
   ];
   const pages = report.source.pages.map((page) => page.number);
   if (new Set(pages).size !== pages.length) errors.push("Source page numbers must be unique.");
@@ -27,6 +29,8 @@ export function parseReport(value: unknown, portable = false, allowDraft = false
     "download-report", "report-data", "reader-root", "viewer-home", "report-file",
     "import-error", "import-status", "drop-zone", "load-demo",
     "import-title", "guide-title",
+    "concept-dialog", "concept-title", "close-concept", "concepts-title", "return-parent",
+    ...(report.version === 2 ? report.background?.concepts.map(concept => `concept-${concept.id}`) ?? [] : []),
     ...report.narrative.sections.map(s => s.id),
     ...visualEntries(report.narrative).flatMap(({ id, visual }) =>
       visual.kind === "chart" || visual.kind === "plot" ? [`chart-${id}`]
