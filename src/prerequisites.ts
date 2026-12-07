@@ -33,6 +33,7 @@ export function mergePrerequisite(report: Report, raw: Background, index: number
     remap.set(source.id, saved.id);
   }
   const next = { ...card, support: card.support.map(item => ({ ...item, sourceId: remap.get(item.sourceId) ?? item.sourceId })),
+    ...(card.reviewNotes ? { reviewNotes: card.reviewNotes.map(note => note.replace(/\bb[1-6]\b/g, id => remap.get(id) ?? id)) } : {}),
     ...(card.paperSourceId ? { paperSourceId: remap.get(card.paperSourceId)! } : {}) };
   const background = backgroundSchema.parse(compactBackground({ sources,
     concepts: [...(existing?.concepts.filter(item => item.prerequisiteIndex !== index) ?? []), next] }));

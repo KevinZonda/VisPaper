@@ -58,6 +58,12 @@ export function mountConcepts(container: HTMLElement, report: Report, actions: C
   const states = new Map<string, { running?: boolean; text?: string; message?: string; cancel?: AbortController }>();
   let disposed = false;
   let opener: HTMLElement | undefined, readingAnchor: { element: HTMLElement; top: number } | undefined;
+  const restorePosition = (): void => {
+    opener?.focus({ preventScroll: true });
+    if (readingAnchor?.element.isConnected) window.scrollBy({ top: readingAnchor.element.getBoundingClientRect().top - readingAnchor.top, behavior: "instant" });
+    opener = undefined; readingAnchor = undefined;
+  };
+  const close = (): void => { dialog.close(); restorePosition(); };
   const show = (id: string, prerequisite = false): void => {
     for (const card of dialog.querySelectorAll<HTMLElement>("[data-concept-card],[data-prerequisite-card]"))
       card.hidden = prerequisite ? card.dataset.prerequisiteCard !== id : card.dataset.conceptCard !== id;
@@ -159,15 +165,13 @@ export function mountConcepts(container: HTMLElement, report: Report, actions: C
     }
   }, { signal: controller.signal });
   dialog.addEventListener("close", () => {
-    opener?.focus({ preventScroll: true });
-    if (readingAnchor?.element.isConnected) window.scrollBy({ top: readingAnchor.element.getBoundingClientRect().top - readingAnchor.top, behavior: "instant" });
-    opener = undefined; readingAnchor = undefined;
+    if (!dialog.open) restorePosition();
   }, { signal: controller.signal });
   document.addEventListener("vispaper-connection", () => {
     for (const concept of concepts) update(concept.id);
     report.analysis.prerequisites.forEach((_, index) => updatePrerequisite(index));
   }, { signal: controller.signal });
-  container.querySelector("#close-concept")!.addEventListener("click", () => dialog.close(), { signal: controller.signal });
-  dialog.addEventListener("click", event => { if (event.target === dialog) { const box = dialog.getBoundingClientRect(); if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) dialog.close(); } }, { signal: controller.signal });
+  container.querySelector("#close-concept")!.addEventListener("click", close, { signal: controller.signal });
+  dialog.addEventListener("click", event => { if (event.target === dialog) { const box = dialog.getBoundingClientRect(); if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) close(); } }, { signal: controller.signal });
   return () => { disposed = true; controller.abort(); for (const state of states.values()) state.cancel?.abort(); if (dialog.open) dialog.close(); };
 }

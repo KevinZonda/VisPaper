@@ -57,8 +57,8 @@ try {
   assert.equal(calls, 0);
   assert.ok(await evaluate(`return !document.querySelector('[data-concept-card="${known.id}"]').hidden;`));
   await click("关闭");
-  await evaluate('window.__prerequisiteTop=document.querySelector(".prerequisites").getBoundingClientRect().top;return true;');
   await click("补充解释 ↗");
+  await evaluate('window.__prerequisiteTop=document.querySelector(".prerequisites").getBoundingClientRect().top;return true;');
   assert.equal(calls, 0);
   await click("补充解释");
   await wait(() => evaluate('return !!document.querySelector("[data-concept-card=prerequisite-0]");'), "enriched card");
@@ -82,7 +82,7 @@ try {
   await click("补充解释 ↗"); await click("补充解释");
   await wait(async () => calls === 2, "cancel task starts");
   await click("取消任务");
-  await wait(() => evaluate('return document.querySelector("[data-prerequisite-card=\"1\"] [data-prerequisite-status]").textContent.includes("取消");'), "cancel visible");
+  await wait(() => evaluate('return document.querySelectorAll("[data-prerequisite-card]")[1].querySelector("[data-prerequisite-status]").textContent.includes("取消");'), "cancel visible");
   await click("关闭");
   await call("cdp", { method: "Emulation.setDeviceMetricsOverride", params: { width: 390, height: 844, deviceScaleFactor: 1, mobile: true } });
   await evaluate('document.querySelector(".prerequisites").scrollIntoView({block:"center"});return true;');

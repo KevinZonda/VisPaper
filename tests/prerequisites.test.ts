@@ -99,6 +99,7 @@ test("library merges concurrent cards, rebases original source IDs, retains read
     value.sources.push({ id: "b1", title: `Original source number ${index}`, url: `https://arxiv.org/abs/9999.0000${index}v1`, sha256: String(index).repeat(64), pages: [{ number: 1, text: "A literal quotation from the original source." }] });
     value.concepts[0]!.support.push({ sourceId: "b1", page: 1, quote: value.sources[0]!.pages[0]!.text });
     value.concepts[0]!.paperSourceId = "b1";
+    value.concepts[0]!.reviewNotes = ["来源 b1 仅用于概念定义。"];
   }
   await Promise.all([library.enrich(entry.id, a, 0), library.enrich(entry.id, b, 1)]);
   const loaded = await library.read(entry.id);
@@ -106,6 +107,7 @@ test("library merges concurrent cards, rebases original source IDs, retains read
   if (loaded.version !== 2) throw new Error("Expected v2");
   assert.equal(loaded.background!.concepts.length, 2); assert.equal(loaded.background!.sources.length, 2);
   assert.notEqual(prerequisiteConcept(loaded, 0)!.paperSourceId, prerequisiteConcept(loaded, 1)!.paperSourceId);
+  for (const card of loaded.background!.concepts) assert.ok(card.reviewNotes![0]!.includes(card.paperSourceId!));
   await library.add(report);
   assert.ok(prerequisiteConcept(await library.read(entry.id), 0));
   assert.equal((await library.list()).length, 1); assert.equal((await library.list())[0]!.position!.offset, 5);
