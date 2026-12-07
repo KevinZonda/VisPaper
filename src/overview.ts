@@ -103,17 +103,20 @@ export function overviewDiagram(overview: Overview): Diagram {
   };
 }
 
-/** Supply front matter and the start of the bibliography when analysis uses excerpts. */
+/** Retain author metadata, Related Work and references when analysis uses excerpts. */
 export function overviewSourceContext(source: PaperSource): string {
   const first = source.pages.slice(0, 2);
+  const related = source.pages.findIndex(page => /^\s*(?:\d+[.\s]+)?(?:related\s+work|related\s+literature|相关工作|文献综述)\s*$/im.test(page.text));
   const bibliography = source.pages.findIndex(page => /^\s*(?:references|bibliography|参考文献)\s*$/im.test(page.text));
-  const selected = [...first, ...(bibliography >= 0 ? source.pages.slice(bibliography, bibliography + 3) : [])];
+  const selected = [...first.slice(0, 1), ...(related >= 0 ? source.pages.slice(related, related + 2) : []),
+    ...(bibliography >= 0 ? source.pages.slice(bibliography, bibliography + 3) : []), ...first.slice(1)];
   const seen = new Set<number>();
-  let remaining = 10000;
+  let remaining = 20000;
   return selected.flatMap(page => {
     if (seen.has(page.number) || remaining <= 0) return [];
     seen.add(page.number);
-    let text = page.text.slice(0, Math.min(3600, remaining));
+    const relatedPage = related >= 0 && source.pages.slice(related, related + 2).some(item => item.number === page.number);
+    let text = page.text.slice(0, Math.min(relatedPage ? 6000 : 2600, remaining));
     while (new TextEncoder().encode(text).length > remaining) text = text.slice(0, Math.floor(text.length * 0.8));
     remaining -= new TextEncoder().encode(text).length;
     return [`[PAGE ${page.number}]\n${text}`];

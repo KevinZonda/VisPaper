@@ -17,6 +17,8 @@ export interface ConceptDrawerSnapshot {
   selected?: ConceptSelection;
   states: ReadonlyMap<string, ConceptRunState>;
   connected: boolean;
+  canExplain?: boolean;
+  canEnrich?: boolean;
 }
 export interface ConceptDrawerActions {
   close?: () => void;
@@ -31,8 +33,23 @@ export interface ConceptDrawerStore {
 
 const conceptsFor = (report: Report) => report.version === 2 ? report.background?.concepts ?? [] : [];
 const hasConcepts = (report: Report) => !!conceptsFor(report).length || !!report.analysis.prerequisites.length;
+const reportStores = new WeakMap<Report, { version: number; listeners: Set<() => void> }>();
+function reportStore(report: Report) {
+  let store = reportStores.get(report);
+  if (!store) { store = { version: 0, listeners: new Set() }; reportStores.set(report, store); }
+  return store;
+}
+export function notifyConceptChange(report: Report): void {
+  const store = reportStore(report); store.version++;
+  for (const listener of store.listeners) listener();
+}
+function useConceptReport(report: Report): void {
+  const store = reportStore(report);
+  useSyncExternalStore(listener => { store.listeners.add(listener); return () => store.listeners.delete(listener); }, () => store.version, () => 0);
+}
 
 export function Prerequisites({ report }: { report: Report }) {
+  useConceptReport(report);
   const zh = report.reader.language === "zh";
   return <details className="prerequisites">
     <summary>{zh ? "阅读前你需要知道" : "Before you begin"}</summary>
@@ -47,6 +64,7 @@ export function Prerequisites({ report }: { report: Report }) {
 }
 
 export function ConceptList({ report }: { report: Report }) {
+  useConceptReport(report);
   const concepts = conceptsFor(report), zh = report.reader.language === "zh";
   if (!concepts.length) return null;
   return <section className="background-knowledge" aria-labelledby="concepts-title">
@@ -117,9 +135,9 @@ export function ConceptDialogContent({ report, snapshot, actions = {} }: { repor
   const zh = report.reader.language === "zh";
   return <>
     <div className="dialog-head"><h2 id="concept-title">{zh ? "背景知识" : "Background"}</h2><button id="close-concept" aria-label={zh ? "关闭" : "Close"} onClick={actions.close}>×</button></div>
-    {conceptsFor(report).map(concept => <ConceptCard key={concept.id} report={report} concept={concept} state={snapshot.states.get(concept.id)} connected={snapshot.connected}
+    {conceptsFor(report).map(concept => <ConceptCard key={concept.id} report={report} concept={concept} state={snapshot.states.get(concept.id)} connected={snapshot.connected && snapshot.canExplain !== false}
       hidden={snapshot.selected?.kind !== "concept" || snapshot.selected.id !== concept.id} actions={actions} />)}
-    {report.analysis.prerequisites.map((_, index) => <PrerequisiteCard key={`p:${index}`} report={report} index={index} state={snapshot.states.get(`p:${index}`)} connected={snapshot.connected}
+    {report.analysis.prerequisites.map((_, index) => <PrerequisiteCard key={`p:${index}`} report={report} index={index} state={snapshot.states.get(`p:${index}`)} connected={snapshot.connected && snapshot.canEnrich !== false}
       hidden={snapshot.selected?.kind !== "prerequisite" || snapshot.selected.index !== index} actions={actions} />)}
   </>;
 }

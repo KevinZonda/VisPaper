@@ -42,11 +42,11 @@ try {
   await click("PPO → GPO 用于在线训练分支");
   await click("在方法里看怎么用 ↗");
   assert.equal(await evaluate('return document.querySelector(".method-step:not([hidden])").id;'), "method-step-online");
-  await click("下一步 →");
+  await call("click", { selector: "[data-method-next]" });
   assert.equal(await evaluate('return document.querySelector(".method-step:not([hidden])").id;'), "method-step-offline");
-  await click("← 上一步");
-  await click("展开全部步骤"); assert.equal(await evaluate('return document.querySelectorAll(".method-step:not([hidden])").length;'), 6);
-  await click("逐步阅读"); assert.equal(await evaluate('return document.querySelectorAll(".method-step:not([hidden])").length;'), 1);
+  await call("click", { selector: "[data-method-prev]" });
+  await call("click", { selector: "[data-method-all]" }); assert.equal(await evaluate('return document.querySelectorAll(".method-step:not([hidden])").length;'), 6);
+  await call("click", { selector: "[data-method-all]" }); assert.equal(await evaluate('return document.querySelectorAll(".method-step:not([hidden])").length;'), 1);
   await scroll(".method-step-nav"); await call("screenshot", { path: join(output, "method-desktop.png") });
   await call("click", { selector: ".method-technical > summary" });
   assert.equal(await evaluate('return document.querySelector(".method-technical").open && !!document.querySelector(".method-technical math");'), true);

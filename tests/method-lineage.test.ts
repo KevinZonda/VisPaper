@@ -8,6 +8,7 @@ import { parseReport } from "../src/report.js";
 import { renderReportBody } from "../src/report-html.js";
 import { lineageDistances, domainMembers, layoutLineage } from "../src/lineage-layout.js";
 import type { ReportV2 } from "../src/schema.js";
+import { overviewSourceContext } from "../src/overview.js";
 
 async function fixture(run: (report: ReportV2) => void | Promise<void>) {
   const root = await mkdtemp(join(tmpdir(), "vispaper-guide-"));
@@ -70,4 +71,12 @@ test("area enclosures contain their members and deterministic positions stay sep
       }
     }
   }
+}));
+test("excerpt analysis retains Related Work mechanisms alongside authors and references", async () => fixture(report => {
+  report.source.pages.push({ number: 9, text: "2 Related Work\nA directly related optimizer." },
+    { number: 10, text: "Critical step identification uses value functions." },
+    { number: 11, text: "References\nA verified full paper title." });
+  const context = overviewSourceContext(report.source);
+  assert.ok(context.includes("[PAGE 9]") && context.includes("[PAGE 10]"));
+  assert.ok(context.includes("Critical step identification") && context.includes("A verified full paper title"));
 }));

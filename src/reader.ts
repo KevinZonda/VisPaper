@@ -8,6 +8,7 @@ import { renderInlineMath } from "./format.js";
 import { mountConcepts, type ConceptActions } from "./concept-reader.js";
 import { mountOverview } from "./overview-reader.js";
 import { mountMethod } from "./method-reader.js";
+import { createChartRuntime } from "./react/chart-runtime.js";
 
 export function mountReader(container: HTMLElement, report: Report, actions: ConceptActions = {}): () => void {
   const controller = new AbortController();
@@ -15,7 +16,8 @@ export function mountReader(container: HTMLElement, report: Report, actions: Con
   const cleanups: (() => void)[] = [];
   cleanups.push(mountConcepts(container, report, actions));
   cleanups.push(mountOverview(container, report));
-  cleanups.push(mountMethod(container, report.reader.language));
+  if (!container.querySelector("[data-method-walkthrough][data-react-method]"))
+    cleanups.push(mountMethod(container, report.reader.language));
   let disposed = false;
   const dialog = container.querySelector<HTMLDialogElement>("#evidence-dialog")!;
   function openEvidence(pageNumber: number, evidenceId?: string): void {
@@ -163,40 +165,32 @@ export function mountReader(container: HTMLElement, report: Report, actions: Con
     }
     if (visual.kind === "chart" || visual.kind === "plot") {
       const root = container.querySelector<HTMLElement>(`#chart-${id}`)!;
-      let view: View | undefined;
-      const draw = async (): Promise<void> => {
-        if (disposed) return;
-        view?.finalize();
-        root.replaceChildren();
-        const spec = compile(chartSpec(visual, root.clientWidth)).spec;
-        view = new View(parse(spec), {
+      const runtime = createChartRuntime(root, (surface, width) => {
+        const spec = compile(chartSpec(visual, width)).spec;
+        return new View(parse(spec), {
           renderer: "svg",
-          container: root,
+          container: surface,
           hover: true,
         });
-        await view.runAsync();
-      };
-      const showError = (error: unknown): void => {
-        if (disposed) return;
-        root.textContent = `Chart unavailable; values are in the table. ${String(error)}`;
-      };
+      });
       // Render immediately: background tabs may defer ResizeObserver callbacks.
-      void draw().catch(showError);
+      void runtime.draw();
       let timer: ReturnType<typeof setTimeout>;
       let width = root.clientWidth;
       const observer = new ResizeObserver(() => {
+        if (disposed) return;
         if (root.clientWidth === width) return;
         width = root.clientWidth;
         clearTimeout(timer);
         timer = setTimeout(() => {
-          void draw().catch(showError);
+          void runtime.draw();
         }, 100);
       });
       observer.observe(root);
       cleanups.push(() => {
         observer.disconnect();
         clearTimeout(timer);
-        view?.finalize();
+        runtime.dispose();
       });
     }
   }
@@ -205,6 +199,7 @@ export function mountReader(container: HTMLElement, report: Report, actions: Con
   ];
   const observer = new IntersectionObserver(
     (entries) => {
+      if (disposed) return;
       for (const entry of entries)
         if (entry.isIntersecting)
           for (const link of navigation)
@@ -217,6 +212,7 @@ export function mountReader(container: HTMLElement, report: Report, actions: Con
     .forEach((section) => observer.observe(section));
   const progress = container.querySelector<HTMLElement>(".reading-progress")!;
   function scrollProgress(): void {
+    if (disposed) return;
     const max = document.documentElement.scrollHeight - innerHeight;
     progress.style.width = `${max > 0 ? (scrollY / max) * 100 : 0}%`;
   }
@@ -225,6 +221,7 @@ export function mountReader(container: HTMLElement, report: Report, actions: Con
   scrollProgress();
 
   return () => {
+    if (disposed) return;
     disposed = true;
     controller.abort();
     observer.disconnect();

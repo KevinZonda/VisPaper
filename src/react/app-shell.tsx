@@ -1,3 +1,4 @@
+import { BridgePanel } from "./bridge-panel.js";
 import { forwardRef, memo, useImperativeHandle, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, hydrateRoot } from "react-dom/client";
@@ -12,40 +13,6 @@ export interface AppShellController {
   setError(text?: string): void;
   showReport(): void;
 }
-
-/** The bridge adapter owns live form values; this frame is mounted once. */
-const BridgePanel = memo(function BridgePanel() {
-  return <details id="bridge-panel" className="bridge-panel">
-    <summary>连接本机 CLI / 生成论文讲解</summary>
-    <div className="bridge-content">
-      <p id="bridge-status" role="status" aria-live="polite">运行 <code>vispaper web</code> 自动打开本地工作区，也可在这里粘贴终端中的连接链接。</p>
-      <form id="bridge-connect">
-        <label htmlFor="bridge-link">或粘贴终端中的 Viewer 连接链接</label>
-        <div className="bridge-connect-row">
-          <input id="bridge-link" type="url" required autoComplete="off" placeholder="https://papervis.kevinzonda.com/#bridge=…" />
-          <button className="secondary-button" type="submit">连接</button>
-        </div>
-      </form>
-      <form id="generate-form" hidden>
-        <p id="bridge-route" className="bridge-route" />
-        <label>论文链接（每行一个）<textarea name="url" rows={3} placeholder="https://arxiv.org/pdf/2604.23750" autoComplete="off" /></label>
-        <label>或者选择本机 PDF（可多选，每份最多 60 MiB；优先使用所选文件）<input id="paper-file" type="file" accept=".pdf,application/pdf" multiple /></label>
-        <div className="bridge-fields">
-          <label>读者背景<input name="audience" required maxLength={2000} /></label>
-          <label>阅读分钟<input name="minutes" type="number" min="3" max="60" required /></label>
-          <label>语言<select name="language" defaultValue="zh"><option value="zh">中文</option><option value="en">English</option></select></label>
-        </div>
-        <div className="import-actions">
-          <button id="generate-submit" className="primary-button" type="submit">加入创建队列</button>
-          <button id="generate-cancel" className="secondary-button" type="button" hidden>取消最近提交的任务</button>
-        </div>
-        <p className="bridge-route">PDF 交给本机 CLI 处理；模型调用沿用本机配置和账号。保持桥接终端运行。</p>
-      </form>
-      <p id="bridge-usage" className="token-usage" hidden />
-      <pre id="bridge-logs" aria-live="off" />
-    </div>
-  </details>;
-});
 
 /** Nested React workspace roots own this host's children. */
 const WorkspaceHost = memo(function WorkspaceHost() {
