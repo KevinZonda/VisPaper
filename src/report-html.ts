@@ -1,5 +1,7 @@
 import katex from "katex";
 import type { Report, Visual } from "./schema.js";
+import { sectionBlocks, sectionClaimIds, visualEntries } from "./content.js";
+import { layoutDiagram, diagramNodeWidth, diagramNodeHeight } from "./diagram.js";
 
 export const escapeHTML = (value: string): string =>
   value.replace(
@@ -61,6 +63,10 @@ const dictionary = {
     teaching: "教学示例 · 数据用于演示流程",
     read: "分钟阅读",
     onThisPage: "本文",
+    conditions: "比较条件",
+    series: "系列",
+    relations: "连线与出处",
+    selectNode: "选择节点查看解释；图内可横向滚动",
   },
   en: {
     background: "Context",
@@ -100,6 +106,10 @@ const dictionary = {
     teaching: "Teaching example · illustrative data",
     read: "min read",
     onThisPage: "On this page",
+    conditions: "Comparison conditions",
+    series: "Series",
+    relations: "Connections & sources",
+    selectNode: "Select a node to explore; scroll within the diagram",
   },
 };
 type Labels = typeof dictionary.zh | typeof dictionary.en;
@@ -132,7 +142,7 @@ function renderVisual(
 ): string {
   if (v.kind === "none") return "";
   const kindLabel =
-    v.kind === "chart"
+    v.kind === "chart" || v.kind === "plot" || v.kind === "table"
       ? t.measurement
       : v.kind === "equation"
         ? t.equation
@@ -146,6 +156,20 @@ function renderVisual(
     content = `<div class="comparison">${[v.left, v.right].map((side, i) => `<div class="compare-side side-${i}"><p class="compare-label">${i === 0 ? "A" : "B"} / ${e(side.title)}</p><ol>${side.steps.map((s) => `<li><strong>${e(s.title)}</strong><p>${e(s.detail)}</p></li>`).join("")}</ol></div>`).join("")}</div>`;
   if (v.kind === "chart")
     content = `<div class="chart" id="chart-${e(id)}" role="img" aria-label="${e(v.label)}"></div><details open class="chart-data"><summary>${e(t.data)}</summary><div class="table-scroll"><table><thead><tr><th>${e(v.xLabel)}</th><th>${e(v.yLabel)}${v.unit ? ` (${e(v.unit)})` : ""}</th><th>${e(t.source)}</th></tr></thead><tbody>${v.data.map((row) => `<tr><td>${e(row.label)}</td><td class="number">${row.value}</td><td>${evidenceButtons([row.evidenceId], report, t)}</td></tr>`).join("")}</tbody></table></div></details>`;
+  if (v.kind === "table")
+    content = `<p class="comparison-conditions"><strong>${e(t.conditions)}</strong> · ${e(v.conditions)}</p><div class="table-scroll" tabindex="0" aria-label="${e(v.label)}"><table class="report-table"><thead><tr><th scope="col">${e(v.rowLabel)}</th>${v.columns.map(column => `<th scope="col">${e(column.label)}${column.unit ? ` (${e(column.unit)})` : ""}</th>`).join("")}</tr></thead><tbody>${v.rows.map(row => `<tr><th scope="row">${e(row.label)}</th>${v.columns.map(column => {
+      const cell = row.cells.find(cell => cell.columnId === column.id)!;
+      return `<td><span class="cell-value${typeof cell.value === "number" ? " number" : ""}">${e(String(cell.value))}</span><div class="cell-sources">${evidenceButtons(cell.evidenceIds, report, t)}</div></td>`;
+    }).join("")}</tr>`).join("")}</tbody></table></div>`;
+  if (v.kind === "plot")
+    content = `<p class="comparison-conditions"><strong>${e(t.conditions)}</strong> · ${e(v.conditions)}</p><div class="chart plot-${v.chartType}" id="chart-${e(id)}" role="img" aria-label="${e(v.label)}"></div><details open class="chart-data"><summary>${e(t.data)}</summary><div class="table-scroll"><table><thead><tr><th scope="col">${e(t.series)}</th><th scope="col">${e(v.xLabel)}${v.xUnit ? ` (${e(v.xUnit)})` : ""}</th><th scope="col">${e(v.yLabel)}${v.yUnit ? ` (${e(v.yUnit)})` : ""}</th><th scope="col">${e(t.source)}</th></tr></thead><tbody>${v.data.map(point => `<tr><td>${e(point.series)}</td><td class="number">${point.x}</td><td class="number">${point.y}</td><td>${evidenceButtons([point.evidenceId], report, t)}</td></tr>`).join("")}</tbody></table></div></details>`;
+  if (v.kind === "diagram") {
+    const layout = layoutDiagram(v);
+    content = `<div class="diagram" data-visual="${e(id)}"><p class="diagram-hint">${e(t.selectNode)}</p><div class="diagram-scroll" tabindex="0" aria-label="${e(v.label)}"><div class="diagram-board" style="width:${layout.width}px;height:${layout.height}px"><svg class="diagram-links" width="${layout.width}" height="${layout.height}" viewBox="0 0 ${layout.width} ${layout.height}" aria-hidden="true"><defs><marker id="arrow-${e(id)}" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M 0 0 L 8 4 L 0 8 z" /></marker></defs>${layout.edges.map(({ path }) => `<path class="diagram-edge" d="${path}" marker-end="url(#arrow-${e(id)})" />`).join("")}</svg>${layout.nodes.map(({ node, x, y }) => {
+      const index = v.nodes.findIndex(item => item.id === node.id);
+      return `<button class="diagram-node${index === 0 ? " active" : ""}" data-node="${index}" aria-pressed="${index === 0}" style="left:${x}px;top:${y}px;width:${diagramNodeWidth}px;height:${diagramNodeHeight}px">${e(node.label)}</button>`;
+    }).join("")}</div></div>${v.nodes.map((node, index) => `<div class="diagram-detail" data-node-detail="${index}"${index ? " hidden" : ""}><h4>${e(node.label)}</h4><p>${e(node.detail)}</p><div class="citations">${evidenceButtons(node.evidenceIds, report, t)}</div></div>`).join("")}<details class="diagram-relations"><summary>${e(t.relations)}</summary><ol>${v.edges.map(edge => `<li><p><strong>${e(v.nodes.find(node => node.id === edge.from)!.label)} → ${e(v.nodes.find(node => node.id === edge.to)!.label)}</strong><br>${e(edge.label)}</p><div class="citations">${evidenceButtons(edge.evidenceIds, report, t)}</div></li>`).join("")}</ol></details></div>`;
+  }
   if (v.kind === "equation")
     content = `<div class="equation">${katex.renderToString(v.latex, { throwOnError: false, trust: false, displayMode: true, output: "mathml" })}</div><dl class="variables">${v.variables.map((item) => `<div><dt>${e(item.symbol)}</dt><dd>${e(item.meaning)}</dd></div>`).join("")}</dl>`;
   if (v.kind === "source")
@@ -156,8 +180,9 @@ function renderVisual(
 export function renderReportBody(report: Report, allowImport = false): string {
   const t = dictionary[report.reader.language];
   const sections = report.narrative.sections;
-  const teaching = /^teaching-paper\.(md|pdf)$/.test(report.source.fileName);
+  const teaching = /^(?:teaching|blocks)-paper\.(md|pdf)$/.test(report.source.fileName);
   const attribution = sourceAttribution(report);
+  const visuals = visualEntries(report.narrative);
   return `  <div class="reading-progress" aria-hidden="true"></div>
   <header class="topbar"><a class="brand" href="#top"><span class="brand-mark">v<span>p</span></span>VisPaper<span class="brand-caption">PAPERS, MADE READABLE</span></a><div class="top-actions">${allowImport ? `<button data-open-report>${report.reader.language === "zh" ? "打开其他讲解" : "Open another report"}</button>` : ""}<button id="download-report">${e(t.download)} ↓</button><a href="#verification">${e(t.checks)} ↗</a></div></header>
   <main id="top"><section class="hero"><div class="hero-main"><p class="eyebrow"><span class="status-dot"></span>${e(t.intro)}</p>${teaching ? `<p class="teaching-badge">${e(t.teaching)}</p>` : ""}<h1>${e(report.narrative.title)}</h1><p class="dek">${e(report.narrative.dek)}</p><div class="hero-meta"><span>${report.reader.minutes} ${e(t.read)}</span><span>${sections.length} ${e(t.steps)}</span><span>${report.analysis.evidence.length} ${report.reader.language === "zh" ? "处原文证据" : "source excerpts"}</span></div></div><div class="paper-card"><span class="paper-card-top">THE PAPER / 01</span><h2>${e(report.source.title)}</h2><p>${e(report.analysis.oneSentence)}</p><span class="paper-file">↳ ${e(report.source.fileName)}</span></div></section>
@@ -165,16 +190,21 @@ export function renderReportBody(report: Report, allowImport = false): string {
   <article><section class="orientation"><p class="eyebrow">START HERE</p><h2>${e(t.summary)}</h2><ul class="takeaways">${report.narrative.takeaways.map((item) => `<li>${e(item)}</li>`).join("")}</ul><details class="prerequisites"><summary>${e(t.prerequisites)}</summary><ul>${report.analysis.prerequisites.map((item) => `<li>${e(item)}</li>`).join("")}</ul></details></section>
   ${sections
     .map((s, i) => {
-      const claimIds = s.claimIds.flatMap(
+      const allClaims = sectionClaimIds(s);
+      const claimIds = allClaims.flatMap(
         (id) =>
           report.analysis.claims.find((c) => c.id === id)?.evidenceIds ?? [],
       );
-      const interpretation = s.claimIds.some(
+      const interpretation = allClaims.some(
         (id) =>
           report.analysis.claims.find((c) => c.id === id)?.status ===
           "interpretation",
       );
-      return `<section class="paper-section" id="${e(s.id)}"><div class="section-kicker"><span>${String(i + 1).padStart(2, "0")}</span>${e(t[s.kind])}${interpretation ? `<small>${e(t.interpretation)}</small>` : ""}</div><h2>${e(s.title)}</h2><p class="question">${e(s.question)}</p><div class="prose">${s.paragraphs.map((p) => `<p>${e(p)}</p>`).join("")}</div>${renderVisual(s.visual, s.id, report, t)}<div class="takeaway"><span>↳ ${e(t.takeaway)}</span><p>${e(s.takeaway)}</p></div><details class="section-sources"><summary>${e(t.evidence)} · ${new Set(claimIds).size}</summary><div class="citations">${evidenceButtons([...new Set(claimIds)], report, t)}</div></details></section>`;
+      const content = sectionBlocks(s).map(block => block.kind === "paragraph"
+        ? `<div class="prose content-block"><p>${e(block.text)}</p></div>`
+        : renderVisual(block, visuals.find(entry => entry.visual === block)!.id, report, t),
+      ).join("");
+      return `<section class="paper-section" id="${e(s.id)}"><div class="section-kicker"><span>${String(i + 1).padStart(2, "0")}</span>${e(t[s.kind])}${interpretation ? `<small>${e(t.interpretation)}</small>` : ""}</div><h2>${e(s.title)}</h2><p class="question">${e(s.question)}</p>${content}<div class="takeaway"><span>↳ ${e(t.takeaway)}</span><p>${e(s.takeaway)}</p></div><details class="section-sources"><summary>${e(t.evidence)} · ${new Set(claimIds).size}</summary><div class="citations">${evidenceButtons([...new Set(claimIds)], report, t)}</div></details></section>`;
     })
     .join("")}
   <section id="verification" class="verification"><p class="eyebrow">TRACE IT BACK</p><h2>${e(t.checks)}</h2>${attribution}<ul class="checks">${report.verification.checks.map((check) => `<li><span>✓</span>${e(check)}</li>`).join("")}</ul><details><summary>${e(t.caveat)}</summary><ul>${report.verification.warnings.map((w) => `<li>${e(w)}</li>`).join("")}</ul></details><p class="source-metadata">${e(report.source.fileName)} · SHA-256 ${e(report.source.sha256.slice(0, 16))}…<br>${e(report.generatedAt)} · ${e(report.provider)}</p></section>

@@ -4,13 +4,14 @@ import { mkdtemp, mkdir, readFile, writeFile, rm, symlink } from "node:fs/promis
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createDemo } from "../src/demo.js";
+import { toBlockNarrative } from "../src/content.js";
 import { extractSource } from "../src/source.js";
 import { createPortableReport } from "../src/portable.js";
 import { parseReport } from "../src/report.js";
 import { renderReport } from "../src/render.js";
 import { renderReportBody } from "../src/report-html.js";
 import { explainPaper } from "../src/pipeline.js";
-import type { Report } from "../src/schema.js";
+import type { ReportV1 as Report } from "../src/schema.js";
 
 let root: string;
 let report: Report;
@@ -30,7 +31,7 @@ test("JSON-only generation exports a validated portable report without rendering
       name: "viewer-fixture",
       async complete(request) {
         calls++;
-        return { text: JSON.stringify((request.schema as any).properties.sections ? report.narrative : report.analysis), provider: "fixture", durationMs: 1 };
+        return { text: JSON.stringify((request.schema as any).properties.sections ? toBlockNarrative(report.narrative) : report.analysis), provider: "fixture", durationMs: 1 };
       },
     },
   });
@@ -59,7 +60,7 @@ test("PDF portable JSON survives moving away from assets and can regenerate offl
 });
 
 test("Viewer refuses incompatible, incomplete and unsupported reports before rendering", () => {
-  assert.throws(() => parseReport({ ...report, version: 2 }), /version/);
+  assert.throws(() => parseReport({ ...report, version: 99 }), /version/);
   assert.throws(() => parseReport({ ...report, source: { pages: null } }), /source/);
   const bad = structuredClone(report);
   bad.analysis.evidence[0]!.quote = "This quotation is entirely invented.";

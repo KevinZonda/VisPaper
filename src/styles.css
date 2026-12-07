@@ -1035,3 +1035,27 @@ dialog pre {
     transform: none;
   }
 }
+
+/* Evidence-linked content blocks */
+.comparison-conditions { font-size: 12px; color: var(--muted); line-height: 1.8; margin: 0 0 20px; }
+.comparison-conditions strong { color: var(--accent); font-weight: 500; }
+.report-table th[scope="row"] { color: var(--ink); min-width: 110px; }
+.report-table td { min-width: 120px; vertical-align: top; }
+.cell-value { display: block; font-size: 13px; }
+.cell-sources { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+.diagram-hint { margin: 0 0 12px; font-size: 11px; color: var(--muted); }
+.diagram-scroll { max-width: 100%; overflow: auto; border: 1px solid var(--line); border-radius: 4px; background: #f8faf6; }
+.diagram-board { position: relative; }
+.diagram-links { position: absolute; inset: 0; pointer-events: none; }
+.diagram-links marker path { fill: var(--accent); }
+.diagram-edge { fill: none; stroke: var(--accent); stroke-width: 2; }
+.diagram-node { position: absolute; display: flex; align-items: center; justify-content: center; padding: 14px; border: 1px solid #bdcec1; border-radius: 6px; background: #f1f6ef; font-size: 13px; line-height: 1.7; overflow-wrap: anywhere; text-align: center; }
+.diagram-node.active { background: var(--accent); color: white; border-color: var(--accent); }
+.diagram-detail { margin: 16px 0; padding: 16px 18px; background: var(--wash); border-radius: 4px; }
+.diagram-detail h4 { font-size: 13px; margin: 0 0 8px; }
+.diagram-detail p { font-size: 12px; color: var(--muted); margin: 0 0 12px; }
+.diagram-relations { font-size: 12px; margin-top: 18px; }
+.diagram-relations ol { padding-left: 20px; }
+.diagram-relations li { margin: 15px 0; }
+.diagram-relations p { margin: 0 0 8px; }
+.table-scroll:focus-visible, .diagram-scroll:focus-visible, .diagram-node:focus-visible { outline: 3px solid #d88753; outline-offset: 3px; }

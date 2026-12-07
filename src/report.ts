@@ -1,12 +1,13 @@
 import { reportSchema, inlineImagePattern, type Report } from "./schema.js";
 import { validateAnalysis, validateNarrative } from "./validation.js";
+import { visualEntries } from "./content.js";
 
 /** Validate the full artifact at both the CLI and Viewer boundary. */
 export function parseReport(value: unknown, portable = false): Report {
   if (typeof value !== "object" || value === null || Array.isArray(value))
     throw new Error("Expected a VisPaper report object.");
-  if ((value as { version?: unknown }).version !== 1)
-    throw new Error("Unsupported report version. This reader supports version 1.");
+  if (![1, 2].includes((value as { version?: number }).version ?? 0))
+    throw new Error("Unsupported report version. This reader supports versions 1 and 2.");
   const result = reportSchema.safeParse(value);
   if (!result.success)
     throw new Error(result.error.issues.slice(0, 5).map(
@@ -26,7 +27,11 @@ export function parseReport(value: unknown, portable = false): Report {
     "download-report", "report-data", "reader-root", "viewer-home", "report-file",
     "import-error", "import-status", "drop-zone", "load-demo",
     "import-title", "guide-title",
-    ...report.narrative.sections.flatMap((s) => [s.id, ...(s.visual.kind === "chart" ? [`chart-${s.id}`] : [])]),
+    ...report.narrative.sections.map(s => s.id),
+    ...visualEntries(report.narrative).flatMap(({ id, visual }) =>
+      visual.kind === "chart" || visual.kind === "plot" ? [`chart-${id}`]
+      : visual.kind === "diagram" ? [`arrow-${id}`] : [],
+    ),
   ];
   if (new Set(domIds).size !== domIds.length) errors.push("Section IDs conflict with reader controls.");
   if (portable && report.source.pages.some((p) => p.image && !inlineImagePattern.test(p.image)))

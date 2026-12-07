@@ -1,7 +1,7 @@
 import { readFile, mkdir, copyFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { analysisSchema, narrativeSchema, type Report } from "./schema.js";
+import { analysisSchema, legacyNarrativeSchema as narrativeSchema, type ReportV1 as Report } from "./schema.js";
 import { extractSource } from "./source.js";
 import { validateAnalysis, validateNarrative } from "./validation.js";
 import { saveJSON } from "./pipeline.js";

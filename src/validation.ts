@@ -1,4 +1,5 @@
 import type { Analysis, Narrative, PaperSource } from "./schema.js";
+import { sectionBlocks, sectionClaimIds } from "./content.js";
 
 export const normalize = (s: string): string =>
   s
@@ -84,10 +85,14 @@ export function validateNarrative(
   const claims = new Map(a.claims.map((c) => [c.id, c]));
   const evidence = new Map(a.evidence.map((e) => [e.id, e]));
   for (const s of n.sections) {
-    for (const id of s.claimIds)
+    for (const id of sectionClaimIds(s))
       if (!claims.has(id)) errors.push(`${s.id}: unknown claim ${id}`);
-    const v = s.visual;
-    if (v.kind === "none") continue;
+    const blocks = sectionBlocks(s);
+    if (!blocks.some(block => block.kind === "paragraph"))
+      errors.push(`${s.id}: each section needs at least one paragraph`);
+    for (const [index, v] of blocks.entries()) {
+    if (v.kind === "paragraph") continue;
+    const context = `${s.id} block ${index + 1}`;
     for (const id of v.evidenceIds)
       if (!evidence.has(id))
         errors.push(`${s.id}: unknown visual evidence ${id}`);
@@ -113,6 +118,62 @@ export function validateNarrative(
             `${s.id}: value ${row.value} for ${row.label} is absent from its evidence quote`,
           );
       }
+    if (v.kind === "table") {
+      const columns = v.columns.map(column => column.id);
+      unique(columns, `${context} table columns`, errors);
+      for (const row of v.rows) {
+        const cells = row.cells.map(cell => cell.columnId);
+        unique(cells, `${context} row ${row.label}`, errors);
+        if (cells.length !== columns.length || columns.some(id => !cells.includes(id)))
+          errors.push(`${context}: table row ${row.label} must contain exactly the declared columns`);
+        for (const cell of row.cells) {
+          const quotes = cell.evidenceIds.flatMap(id => {
+            const item = evidence.get(id);
+            if (!item || !v.evidenceIds.includes(id)) {
+              errors.push(`${context}: table cell needs a listed evidence ID: ${id}`);
+              return [];
+            }
+            return [item.quote];
+          });
+          const values = typeof cell.value === "number" ? [cell.value]
+            : (cell.value.normalize("NFKC").replace(/,/g, "").match(/[-+]?\d*\.?\d+(?:[eE][-+]?\d+)?/g) ?? []).map(Number);
+          for (const value of values)
+            if (!quotes.some(quote => hasNumber(quote, value)))
+              errors.push(`${context}: table value ${value} is absent from its cited excerpts`);
+        }
+      }
+    }
+    if (v.kind === "plot") {
+      const series = new Set(v.data.map(point => point.series));
+      if (series.size > 8) errors.push(`${context}: at most 8 plot series are supported`);
+      const keys = new Set<string>();
+      for (const point of v.data) {
+        const item = evidence.get(point.evidenceId);
+        if (!item || !v.evidenceIds.includes(point.evidenceId))
+          errors.push(`${context}: plot point needs a listed evidence ID`);
+        else if (!hasNumber(item.quote, point.x) || !hasNumber(item.quote, point.y))
+          errors.push(`${context}: plot x/y pair (${point.x}, ${point.y}) is absent from its evidence quote`);
+        const key = JSON.stringify([point.series, point.x]);
+        if (v.chartType === "line" && keys.has(key)) errors.push(`${context}: line series has duplicate x coordinates`);
+        keys.add(key);
+      }
+      if (v.chartType === "line")
+        for (const name of series)
+          if (v.data.filter(point => point.series === name).length < 2)
+            errors.push(`${context}: each line series needs at least 2 points`);
+    }
+    if (v.kind === "diagram") {
+      const nodes = v.nodes.map(node => node.id);
+      unique(nodes, `${context} diagram nodes`, errors);
+      for (const edge of v.edges)
+        if (!nodes.includes(edge.from) || !nodes.includes(edge.to))
+          errors.push(`${context}: diagram edge references an unknown node`);
+      for (const item of [...v.nodes, ...v.edges])
+        for (const id of item.evidenceIds)
+          if (!evidence.has(id) || !v.evidenceIds.includes(id))
+            errors.push(`${context}: diagram item needs a listed evidence ID: ${id}`);
+    }
+    }
   }
   return errors;
 }

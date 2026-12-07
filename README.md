@@ -89,6 +89,30 @@ vispaper export output/my-paper/report.json
 
 `--format both|json|html` 控制生成文件，默认 `both`；`--json` 仍只控制终端结果格式。`demo` 和 `render` 同样支持 `--format`。`--format json` 不会删除输出目录里以前生成的 HTML，本次实际产物以终端结果为准；`explain` 也会在 `run.json` 中记录本次格式。
 
+### 自动导入与网页调用本机 CLI
+
+```bash
+# 已有结果：打开 Viewer 并自动导入，不调用模型
+vispaper view output/demo/report.json
+
+# 新生成的结果：完成后打开并导入
+vispaper explain https://arxiv.org/pdf/2604.23750 --open
+vispaper demo --open
+
+# 网页提交 PDF 链接或本地 PDF，显示进度、取消任务，完成后自动导入
+vispaper bridge
+
+# 使用包内 Viewer，适用于离线或线上页面尚未更新时
+vispaper bridge --local
+vispaper view output/demo/report.json --local
+```
+
+默认检查 `https://papervis.kevinzonda.com/` 是否已部署桥接版 Viewer；可用时打开线上页面，否则自动使用包内页面并提示。`--local` 直接使用相同代码构建的包内页面。两个模式均需保持终端运行，Ctrl+C 会断开桥接并取消正在执行的模型进程。`--no-open` 只打印链接，`--viewer https://your-viewer.example/` 指定其他部署，`--port 0` 自动分配端口（默认）。连接断开或刷新页面后，可重新打开终端链接，也可在页面中粘贴完整链接配对。
+
+桥接只监听 `127.0.0.1`，每次启动生成随机令牌，链接中的令牌放在 fragment，连接后从地址栏清除。API 同时验证令牌、Host 和允许的 Viewer Origin；网页不能指定任意本地路径、可执行文件或配置。`view` 和 `--open` 创建只读连接，只有 `bridge` 开放生成任务。不要转发带令牌的连接链接。
+
+网页沿用启动桥接时的 `providers` / `pipeline` 配置，可填写读者背景、阅读时长和语言。上传 PDF 只发送到本机服务，模型请求仍会按配置发给所选 CLI 的服务商。本次会话同时运行一个任务，最多接受 20 个任务；结果保存在 `output/bridge/<任务ID>/`（可用 `--out` 修改）。浏览器如果询问本地网络访问权限，需要允许后才能由线上页面连接本机；也可直接使用 `--local`。
+
 仓库提供 [Viewer Pages 工作流](.github/workflows/viewer-pages.yml)。在仓库 **Settings → Pages → Build and deployment → Source** 选择 **GitHub Actions**，推送到 `master` 或手动运行该工作流即可构建并发布 `dist/viewer/`。工作流不处理用户论文、不调用模型；发布目录包含阅读器与教学示例。配置步骤参见 [GitHub 官方文档](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)。
 
 ### Vercel 与 pnpm

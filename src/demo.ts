@@ -2,7 +2,7 @@ import { fileURLToPath } from "node:url";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { extractSource } from "./source.js";
-import { analysisSchema, narrativeSchema, type Report } from "./schema.js";
+import { analysisSchema, legacyNarrativeSchema as narrativeSchema, type ReportV1 as Report } from "./schema.js";
 import { validateAnalysis, validateNarrative } from "./validation.js";
 import { saveJSON } from "./pipeline.js";
 import { renderReport, type OutputFormat } from "./render.js";

@@ -84,6 +84,29 @@ try {
   await viewport(1280, 1000, false);
   await clickButton("先读一份示例");
   await waitForReport(teaching.narrative.title);
+  await waitFor('return document.querySelectorAll("#reader-root .chart svg").length===3;', "all component charts");
+  assert.equal(teaching.version, 2);
+  assert.equal(await evaluate('return document.querySelectorAll(".report-table tbody tr").length;'), 2);
+  assert.equal(await evaluate('return document.querySelectorAll(".diagram-node").length;'), 4);
+  assert.equal(await evaluate('return document.querySelectorAll(".diagram-edge").length;'), 4);
+  assert.equal(await evaluate('return document.querySelectorAll(".plot-line .mark-symbol.role-mark path").length;'), 3);
+  assert.equal(await evaluate('return document.querySelectorAll(".plot-scatter .mark-symbol.role-mark path").length;'), 3);
+  await clickButton("补入后一个邻居");
+  assert.equal(await evaluate('return document.querySelector("[data-node-detail=\\"2\\"]").hidden;'), false);
+  await clickButton("查看证据 e18");
+  assert.equal(await evaluate('return document.querySelector("#evidence-quote").textContent;'), teaching.analysis.evidence.find(e => e.id === "e18").quote);
+  await clickButton("关闭");
+  for (const [selector, name] of [[".visual-diagram", "diagram"], [".visual-table", "table"], [".plot-line", "line"], [".plot-scatter", "scatter"]]) {
+    await evaluate(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({behavior:"instant",block:"start"}); return true;`);
+    await call("screenshot", { path: join(output, `${name}-desktop.png`) });
+  }
+  await viewport(390, 844, true);
+  for (const [selector, name] of [[".visual-diagram", "diagram"], [".visual-table", "table"], [".visual-plot", "line"]]) {
+    await evaluate(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({behavior:"instant",block:"start"}); return true;`);
+    await call("screenshot", { path: join(output, `${name}-mobile.png`) });
+    assert.equal(await evaluate('return document.documentElement.scrollWidth>innerWidth;'), false);
+  }
+  await viewport(1280, 1000, false);
   await clickButton("下一步");
   assert.match(await evaluate('return document.querySelector(".step-count").textContent;'), /^2 \/ /);
 
@@ -140,7 +163,7 @@ try {
   assert.deepEqual(requests.filter(r => /^https?:/.test(r.url)), [], "Local import makes no HTTP requests");
   const errors = await evaluate("return window.__viewerErrors;");
   assert.deepEqual(errors, []);
-  const checks = { projectSubpath: new URL(url).pathname, desktop: true, mobile: true, demo: true, fileImport: true, fileInputMode, dragImport: true, reimport: true, malformedJson: true, missingAssets: true, flow: true, chart: true, equation: true, evidenceImage: true, portableDownload: true, importHttpRequests: 0, browserErrors: errors };
+  const checks = { projectSubpath: new URL(url).pathname, desktop: true, mobile: true, demo: true, reportVersions: [1, 2], multiBlock: true, table: true, line: true, scatter: true, diagram: true, tableCellEvidence: true, diagramNodeSelection: true, fileImport: true, fileInputMode, dragImport: true, reimport: true, malformedJson: true, missingAssets: true, flow: true, chart: true, equation: true, evidenceImage: true, portableDownload: true, importHttpRequests: 0, browserErrors: errors };
   await writeFile(join(output, "checks.json"), JSON.stringify(checks, null, 2));
   console.log(JSON.stringify(checks, null, 2));
 } finally {

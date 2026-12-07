@@ -1,0 +1,99 @@
+import { fileURLToPath } from "node:url";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createDemo } from "./demo.js";
+import { extractSource } from "./source.js";
+import { toBlockNarrative } from "./content.js";
+import { parseReport } from "./report.js";
+import { saveJSON } from "./pipeline.js";
+import { renderReport, type OutputFormat } from "./render.js";
+import type { ReportV2 } from "./schema.js";
+
+/** Fictional component showcase; all extra coordinates are literal source observations. */
+export async function createComponentsDemo(output: string, format: OutputFormat = "both"): Promise<ReportV2> {
+  await mkdir(output, { recursive: true });
+  const temp = await mkdtemp(join(tmpdir(), "vispaper-component-source-"));
+  let base;
+  try { base = await createDemo(temp, "json"); }
+  finally { await rm(temp, { recursive: true, force: true }); }
+  const source = await extractSource(fileURLToPath(new URL("../tests/fixtures/blocks-paper.md", import.meta.url)), output);
+  const analysis = structuredClone(base.analysis);
+  const extra = [
+    { id: "e12", page: 5, quote: "With window radius 0, windowed retrieval returned complete evidence for 72 of the same 100 teaching questions." },
+    { id: "e13", page: 5, quote: "With window radius 1, windowed retrieval returned complete evidence for 84 of the same 100 teaching questions." },
+    { id: "e14", page: 5, quote: "With window radius 2, windowed retrieval returned complete evidence for 86 of the same 100 teaching questions." },
+    { id: "e15", page: 5, quote: "At window radius 0, the mean retrieved context length was 180 tokens and 72 questions succeeded." },
+    { id: "e16", page: 5, quote: "At window radius 1, the mean retrieved context length was 420 tokens and 84 questions succeeded." },
+    { id: "e17", page: 5, quote: "At window radius 2, the mean retrieved context length was 650 tokens and 86 questions succeeded." },
+    { id: "e18", page: 3, quote: "Baseline independent passages: mean retrieved context length 180 tokens." },
+    { id: "e19", page: 3, quote: "Windowed retrieval: mean retrieved context length 420 tokens." },
+  ];
+  analysis.evidence.push(...extra);
+  analysis.claims.push({
+    id: "c7", kind: "result", status: "supported", evidenceIds: ["e12", "e13", "e14", "e15", "e16", "e17"],
+    statement: "单独补充的虚构组件实验给出三个窗口半径的逐点结果和上下文长度，用于展示折线与散点的出处对应，不构成真实系统性能结论。",
+  });
+  const narrative = toBlockNarrative(base.narrative);
+  narrative.dek += " 本示例还展示多内容块、独立表格、折线、散点和可点击的结构图；所有测量值均为虚构教学数据。";
+  const method = narrative.sections.find(section => section.kind === "method")!;
+  method.blocks.push({ kind: "paragraph", text: "同一处理过程也可以用分支结构展示：种子向前、向后扩展，随后合并窗口。点击节点查看含义与出处。", claimIds: ["c4"] }, {
+    kind: "diagram", label: "从相同种子分支扩展，再合并窗口",
+    note: "概念示意；两条支路分别表示取同一文档的前邻居和后邻居，不表示并行执行或额外模型。",
+    evidenceIds: ["e3", "e4"],
+    nodes: [
+      { id: "seeds", label: "相同的三个种子片段", detail: "沿用基线的排序结果，选择相同的三个种子。", evidenceIds: ["e3", "e4"] },
+      { id: "previous", label: "补入前一个邻居", detail: "从种子所在的同一文档，补入前一个相邻片段。", evidenceIds: ["e4"] },
+      { id: "next", label: "补入后一个邻居", detail: "从同一文档补入后一个相邻片段，不跨文档扩展。", evidenceIds: ["e4"] },
+      { id: "merge", label: "合并重叠窗口", detail: "合并扩展后重叠的上下文窗口。", evidenceIds: ["e4"] },
+    ],
+    edges: [
+      { from: "seeds", to: "previous", label: "向前扩展", evidenceIds: ["e4"] },
+      { from: "seeds", to: "next", label: "向后扩展", evidenceIds: ["e4"] },
+      { from: "previous", to: "merge", label: "扩展窗口参与合并", evidenceIds: ["e4"] },
+      { from: "next", to: "merge", label: "扩展窗口参与合并", evidenceIds: ["e4"] },
+    ],
+  });
+  const results = narrative.sections.find(section => section.kind === "results")!;
+  results.blocks.push({
+    kind: "table", label: "同时核对成功问题数与上下文成本", rowLabel: "方法",
+    conditions: "相同文档、100道教学问题、相同排序函数及三个种子；窗口方法固定取前后各一个邻居。",
+    note: "虚构教学数据。较长上下文是需要同时阅读的成本；原材料未报告延迟、生成准确率或置信区间。",
+    evidenceIds: ["e6", "e7", "e8", "e18", "e19"],
+    columns: [{ id: "success", label: "成功问题数", unit: "道 / 100道" }, { id: "context", label: "平均上下文长度", unit: "tokens" }],
+    rows: [
+      { label: "独立片段基线", cells: [{ columnId: "success", value: 72, evidenceIds: ["e6"] }, { columnId: "context", value: 180, evidenceIds: ["e18"] }] },
+      { label: "窗口检索", cells: [{ columnId: "success", value: 84, evidenceIds: ["e7"] }, { columnId: "context", value: 420, evidenceIds: ["e19"] }] },
+    ],
+  }, {
+    kind: "paragraph", claimIds: ["c7"],
+    text: "下面两张图来自第5页单独补充的虚构组件实验。折线展示三个已给出的窗口半径；散点将每个观测的上下文长度与成功问题数配对。连线不代表中间位置也有测量结果。",
+  });
+  const common = { conditions: "单独补充的虚构组件实验；相同文档、100道问题和排序函数。", yLabel: "成功问题数", yUnit: "道 / 100道" };
+  results.blocks.push({
+    kind: "plot", chartType: "line", ...common,
+    label: "窗口半径的三个已报告观测", xLabel: "窗口半径", xUnit: "片段",
+    note: "所有数值为虚构教学数据。直线只连接三个已给出的观测点，没有插值测量或拟合。",
+    evidenceIds: ["e12", "e13", "e14"],
+    data: [
+      { x: 0, y: 72, series: "窗口检索", evidenceId: "e12" },
+      { x: 1, y: 84, series: "窗口检索", evidenceId: "e13" },
+      { x: 2, y: 86, series: "窗口检索", evidenceId: "e14" },
+    ],
+  }, {
+    kind: "plot", chartType: "scatter", ...common,
+    label: "上下文长度与成功问题数的配对观测", xLabel: "平均上下文长度", xUnit: "tokens",
+    note: "虚构教学数据。每个点的两个坐标来自同一条原文观测；不据此推断因果或真实系统性能。",
+    evidenceIds: ["e15", "e16", "e17"],
+    data: [
+      { x: 180, y: 72, series: "窗口检索", evidenceId: "e15" },
+      { x: 420, y: 84, series: "窗口检索", evidenceId: "e16" },
+      { x: 650, y: 86, series: "窗口检索", evidenceId: "e17" },
+    ],
+  });
+  const report = parseReport({ ...base, version: 2, source, analysis, narrative }) as ReportV2;
+  for (const [name, value] of Object.entries({ source, analysis, narrative, report }))
+    await saveJSON(join(output, `${name}.json`), value);
+  await renderReport(report, output, format);
+  return report;
+}

@@ -38,7 +38,7 @@ export const analysisSchema = z
 
 const step = z.object({ title: text, detail: text }).strict();
 const visualBase = { label: text, note: text, evidenceIds: ids };
-export const visualSchema = z.discriminatedUnion("kind", [
+export const legacyVisualSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("none") }).strict(),
   z
     .object({
@@ -100,7 +100,7 @@ export const visualSchema = z.discriminatedUnion("kind", [
     })
     .strict(),
 ]);
-export const narrativeSchema = z
+export const legacyNarrativeSchema = z
   .object({
     title: text,
     dek: text,
@@ -123,7 +123,7 @@ export const narrativeSchema = z
             paragraphs: z.array(text).min(1).max(5),
             takeaway: text,
             claimIds: ids,
-            visual: visualSchema,
+            visual: legacyVisualSchema,
           })
           .strict(),
       )
@@ -132,8 +132,80 @@ export const narrativeSchema = z
   .strict();
 
 export type Analysis = z.infer<typeof analysisSchema>;
-export type Narrative = z.infer<typeof narrativeSchema>;
+const key = z.string().regex(/^[a-z][a-z0-9-]*$/);
+export const tableSchema = z.object({
+  kind: z.literal("table"),
+  ...visualBase,
+  conditions: text,
+  rowLabel: text,
+  columns: z.array(z.object({ id: key, label: text, unit: z.string().max(100) }).strict()).min(1).max(8),
+  rows: z.array(z.object({
+    label: text,
+    cells: z.array(z.object({
+      columnId: key,
+      value: z.union([z.number().finite(), z.string().min(1).max(1000)]),
+      evidenceIds: ids,
+    }).strict()).min(1).max(8),
+  }).strict()).min(1).max(30),
+}).strict();
+export const plotSchema = z.object({
+  kind: z.literal("plot"),
+  ...visualBase,
+  chartType: z.enum(["line", "scatter"]),
+  conditions: text,
+  xLabel: text,
+  xUnit: z.string().max(100),
+  yLabel: text,
+  yUnit: z.string().max(100),
+  data: z.array(z.object({
+    x: z.number().finite(),
+    y: z.number().finite(),
+    series: z.string().min(1).max(120),
+    evidenceId: z.string().regex(/^e[0-9]+$/),
+  }).strict()).min(2).max(120),
+}).strict();
+export const diagramSchema = z.object({
+  kind: z.literal("diagram"),
+  ...visualBase,
+  nodes: z.array(z.object({
+    id: key,
+    label: z.string().min(1).max(80),
+    detail: text,
+    evidenceIds: ids,
+  }).strict()).min(2).max(12),
+  edges: z.array(z.object({
+    from: key,
+    to: key,
+    label: z.string().min(1).max(160),
+    evidenceIds: ids,
+  }).strict()).min(1).max(24),
+}).strict();
+
+const [, ...legacyComponents] = legacyVisualSchema.options;
+const visualComponents = [
+  ...legacyComponents, tableSchema, plotSchema, diagramSchema,
+] as const;
+export const visualSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("none") }).strict(), ...visualComponents,
+]);
+export const blockSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("paragraph"), text, claimIds: ids }).strict(),
+  ...visualComponents,
+]);
+export const narrativeSchema = legacyNarrativeSchema.extend({
+  sections: z.array(legacyNarrativeSchema.shape.sections.element.omit({ paragraphs: true, visual: true }).extend({
+    blocks: z.array(blockSchema).min(1).max(12),
+  })).length(6),
+}).strict();
+
+export type LegacyNarrative = z.infer<typeof legacyNarrativeSchema>;
+export type BlockNarrative = z.infer<typeof narrativeSchema>;
+export type Narrative = LegacyNarrative | BlockNarrative;
+export type ContentBlock = z.infer<typeof blockSchema>;
 export type Visual = z.infer<typeof visualSchema>;
+export type VisualBlock = Exclude<Visual, { kind: "none" }>;
+export type Plot = z.infer<typeof plotSchema>;
+export type Diagram = z.infer<typeof diagramSchema>;
 export type Evidence = z.infer<typeof evidenceSchema>;
 export interface SourcePage {
   number: number;
@@ -163,21 +235,22 @@ export interface ReaderOptions {
   minutes: number;
   language: "zh" | "en";
 }
-export interface Report {
-  version: 1;
+interface ReportBase {
   generatedAt: string;
   provider: string;
   reader: ReaderOptions;
   source: PaperSource;
   analysis: Analysis;
-  narrative: Narrative;
   verification: { passed: boolean; checks: string[]; warnings: string[] };
 }
+export interface ReportV1 extends ReportBase { version: 1; narrative: LegacyNarrative; }
+export interface ReportV2 extends ReportBase { version: 2; narrative: BlockNarrative; }
+export type Report = ReportV1 | ReportV2;
 
 // Reports are also opened directly in the browser, outside the generation pipeline.
 export const inlineImagePattern = /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
 const httpURL = z.url({ protocol: /^https?$/ });
-export const reportSchema = z.object({
+export const reportV1Schema = z.object({
   version: z.literal(1),
   generatedAt: z.iso.datetime(),
   provider: text,
@@ -209,13 +282,17 @@ export const reportSchema = z.object({
     }).strict().optional(),
   }).strict(),
   analysis: analysisSchema,
-  narrative: narrativeSchema,
+  narrative: legacyNarrativeSchema,
   verification: z.object({
     passed: z.boolean(),
     checks: z.array(text),
     warnings: z.array(text),
   }).strict(),
 }).strict();
+export const reportV2Schema = reportV1Schema.extend({
+  version: z.literal(2), narrative: narrativeSchema,
+}).strict();
+export const reportSchema = z.discriminatedUnion("version", [reportV1Schema, reportV2Schema]);
 
 export const jsonSchema = (schema: z.ZodType): Record<string, unknown> =>
   z.toJSONSchema(schema) as Record<string, unknown>;

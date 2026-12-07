@@ -1,6 +1,7 @@
 import { parseReport } from "./report.js";
 import { renderReportBody } from "./report-html.js";
 import { mountReader } from "./reader.js";
+import { mountBridge } from "./viewer-bridge.js";
 
 const input = document.querySelector<HTMLInputElement>("#report-file")!;
 const home = document.querySelector<HTMLElement>("#viewer-home")!;
@@ -12,13 +13,13 @@ const maxBytes = 100 * 1024 * 1024;
 let dispose: (() => void) | undefined;
 let request = 0;
 
-async function openReport(read: () => Promise<string>, label: string): Promise<void> {
+async function openReport(read: () => Promise<string>, label: string): Promise<boolean> {
   const current = ++request;
   errorBox.hidden = true;
   status.textContent = `正在打开 ${label}…`;
   try {
     const text = await read();
-    if (current !== request) return;
+    if (current !== request) return false;
     if (new Blob([text]).size > maxBytes) throw new Error("文件超过 100 MiB，请导入较小的讲解。");
     let value: unknown;
     try { value = JSON.parse(text); }
@@ -36,12 +37,14 @@ async function openReport(read: () => Promise<string>, label: string): Promise<v
     history.replaceState(null, "", location.pathname + location.search);
     window.scrollTo({ top: 0, behavior: "instant" });
     status.textContent = "";
+    return true;
   } catch (error) {
-    if (current !== request) return;
+    if (current !== request) return false;
     status.textContent = "";
     errorBox.textContent = `无法打开这份讲解。\n${error instanceof Error ? error.message : String(error)}`;
     errorBox.hidden = false;
     errorBox.scrollIntoView({ behavior: "instant", block: "start" });
+    return false;
   }
 }
 
@@ -95,3 +98,5 @@ document.addEventListener("drop", (event) => {
   if (files.length === 1) openFile(files[0]!);
   else void openReport(async () => { throw new Error("请一次导入一份 JSON 讲解。"); }, "文件");
 });
+
+mountBridge(openReport);

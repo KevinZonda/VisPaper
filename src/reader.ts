@@ -1,6 +1,9 @@
 import { compile } from "vega-lite";
 import { parse, View } from "vega";
 import type { Report } from "./schema.js";
+import { visualEntries } from "./content.js";
+import { chartSpec } from "./charts.js";
+import { layoutDiagram } from "./diagram.js";
 
 export function mountReader(container: HTMLElement, report: Report): () => void {
   const controller = new AbortController();
@@ -67,11 +70,10 @@ export function mountReader(container: HTMLElement, report: Report): () => void 
     );
     if (page?.image) image.src = page.image;
   }
-  for (const section of report.narrative.sections) {
-    const visual = section.visual;
+  for (const { id, visual } of visualEntries(report.narrative)) {
     if (visual.kind === "flow") {
       const root = container.querySelector<HTMLElement>(
-        `[data-visual="${section.id}"]`,
+        `[data-visual="${id}"]`,
       )!;
       let current = 0;
       const update = (): void => {
@@ -109,55 +111,57 @@ export function mountReader(container: HTMLElement, report: Report): () => void 
         update();
       }, { signal });
     }
-    if (visual.kind === "chart") {
-      const root = container.querySelector<HTMLElement>(`#chart-${section.id}`)!;
+    if (visual.kind === "diagram") {
+      const root = container.querySelector<HTMLElement>(`[data-visual="${id}"]`)!;
+      const scroll = root.querySelector<HTMLElement>(".diagram-scroll")!;
+      const board = root.querySelector<HTMLElement>(".diagram-board")!;
+      const svg = root.querySelector<SVGSVGElement>(".diagram-links")!;
+      const updateLayout = (): void => {
+        if (disposed) return;
+        const layout = layoutDiagram(visual, scroll.clientWidth);
+        board.style.width = `${layout.width}px`;
+        board.style.height = `${layout.height}px`;
+        svg.setAttribute("width", String(layout.width));
+        svg.setAttribute("height", String(layout.height));
+        svg.setAttribute("viewBox", `0 0 ${layout.width} ${layout.height}`);
+        for (const item of layout.nodes) {
+          const index = visual.nodes.findIndex(node => node.id === item.node.id);
+          const button = root.querySelector<HTMLElement>(`[data-node="${index}"]`)!;
+          Object.assign(button.style, { left: `${item.x}px`, top: `${item.y}px`, width: `${layout.nodeWidth}px`, height: `${layout.nodeHeight}px` });
+        }
+        root.querySelectorAll<SVGPathElement>(".diagram-edge").forEach((path, index) => path.setAttribute("d", layout.edges[index]!.path));
+        scroll.scrollLeft = 0;
+      };
+      updateLayout();
+      let width = scroll.clientWidth;
+      const observer = new ResizeObserver(() => {
+        if (scroll.clientWidth === width) return;
+        width = scroll.clientWidth;
+        updateLayout();
+      });
+      observer.observe(scroll);
+      cleanups.push(() => observer.disconnect());
+      root.addEventListener("click", (event) => {
+        const button = (event.target instanceof Element ? event.target : null)?.closest<HTMLButtonElement>("[data-node]");
+        if (!button) return;
+        const index = Number(button.dataset.node);
+        for (const node of root.querySelectorAll<HTMLButtonElement>("[data-node]")) {
+          const active = Number(node.dataset.node) === index;
+          node.classList.toggle("active", active);
+          node.setAttribute("aria-pressed", String(active));
+        }
+        for (const detail of root.querySelectorAll<HTMLElement>("[data-node-detail]"))
+          detail.hidden = Number(detail.dataset.nodeDetail) !== index;
+      }, { signal });
+    }
+    if (visual.kind === "chart" || visual.kind === "plot") {
+      const root = container.querySelector<HTMLElement>(`#chart-${id}`)!;
       let view: View | undefined;
       const draw = async (): Promise<void> => {
         if (disposed) return;
         view?.finalize();
         root.replaceChildren();
-        const spec = compile({
-          $schema: "https://vega.github.io/schema/vega-lite/v6.json",
-          width: Math.max(160, root.clientWidth - 90),
-          height: Math.max(140, visual.data.length * 42),
-          data: { values: visual.data },
-          mark: { type: "bar", cornerRadiusEnd: 4, color: "#416e68", size: 22 },
-          encoding: {
-            y: {
-              field: "label",
-              type: "nominal",
-              sort: null,
-              title: null,
-              axis: { labelLimit: 200 },
-            },
-            x: {
-              field: "value",
-              type: "quantitative",
-              title: `${visual.yLabel}${visual.unit ? ` (${visual.unit})` : ""}`,
-              scale: { zero: true },
-            },
-            tooltip: [
-              { field: "label", title: visual.xLabel },
-              { field: "value", title: visual.yLabel },
-              { field: "evidenceId", title: "Evidence" },
-            ],
-          },
-          config: {
-            background: "transparent",
-            view: { stroke: null },
-            axis: {
-              labelFont: "system-ui",
-              titleFont: "system-ui",
-              labelFontSize: 12,
-              titleFontSize: 12,
-              gridColor: "#e2e7e3",
-              domain: false,
-              tickColor: "#e2e7e3",
-              labelColor: "#52625e",
-              titleColor: "#52625e",
-            },
-          },
-        }).spec;
+        const spec = compile(chartSpec(visual, root.clientWidth)).spec;
         view = new View(parse(spec), {
           renderer: "svg",
           container: root,

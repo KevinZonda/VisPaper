@@ -6,6 +6,7 @@ import { CliProvider, doctor } from "./providers.js";
 import { loadConfig, getProfile, resolvePipeline } from "./config.js";
 import { explainPaper, saveJSON } from "./pipeline.js";
 import { createDemo } from "./demo.js";
+import { createComponentsDemo } from "./components-demo.js";
 import { createPaperExample } from "./example.js";
 import { renderReport, type OutputFormat } from "./render.js";
 import { serve } from "./server.js";
@@ -18,6 +19,7 @@ import {
 import { prepareInput, inputName } from "./input.js";
 import { runProcess } from "./process.js";
 import { parseReport } from "./report.js";
+import { startBridge } from "./bridge.js";
 
 const version = (
   JSON.parse(
@@ -35,8 +37,11 @@ const help = `VisPaper — 本地论文 → 有出处的交互式 HTML
   vispaper config [--config FILE] [--json]
   vispaper demo [--out directory]
   vispaper demo --teaching
+  vispaper demo --components
   vispaper render output/paper/report.json [--out directory]
   vispaper export output/paper/report.json [--out directory]
+  vispaper view output/paper/report.json [--local]
+  vispaper bridge [--local] [--port 0] [--no-open]
   vispaper serve output/demo [--port 4173]
   vispaper schemas [--out schemas]
 
@@ -56,6 +61,10 @@ explain options:
   --config FILE                默认读取 .vispaper.json（可选）
   --format both|json|html       默认 both；json 生成便携 JSON，跳过 HTML
   --python PATH                指定安装了 PyMuPDF 的 Python
+  --open                       完成后打开 Viewer 并自动导入结果
+  --viewer URL                 Viewer 地址，默认 https://papervis.kevinzonda.com/
+  --local                      使用 CLI 自带的新版 Viewer
+  --no-open                    bridge/view 只打印连接链接，不启动浏览器
   --json                       输出机器可读的结果；进度写到 stderr
   --version, -V                显示版本
   --help, -h                   显示帮助
@@ -86,9 +95,14 @@ async function main(): Promise<void> {
       format: { type: "string" },
       python: { type: "string" },
       port: { type: "string" },
+      open: { type: "boolean" },
+      viewer: { type: "string" },
+      local: { type: "boolean" },
+      "no-open": { type: "boolean" },
       force: { type: "boolean" },
       smoke: { type: "boolean" },
       teaching: { type: "boolean" },
+      components: { type: "boolean" },
       help: { type: "boolean", short: "h" },
       version: { type: "boolean", short: "V" },
       json: { type: "boolean" },
@@ -168,6 +182,55 @@ async function main(): Promise<void> {
       options(name, generation),
       name,
     );
+  const launchBridge = async (report?: string, generate = false): Promise<void> => {
+    const language = flags.language ?? config.reader.language;
+    if (language !== "zh" && language !== "en") throw new Error("language must be zh or en");
+    const bridge = await startBridge({
+      config: { ...config, pipeline, reader: { ...config.reader, language,
+        audience: flags.audience ?? config.reader.audience,
+        minutes: number(flags.minutes, config.reader.minutes, 3, 60) } },
+      output: resolve(flags.out ?? "output/bridge"),
+      port: number(flags.port, 0, 0, 65535), viewer: flags.viewer, report, generate,
+      execute: async (task) => {
+        const prepared = await prepareInput(task.input, task.output, task.signal);
+        await explainPaper({ ...task, input: prepared.file, sourceUrl: prepared.url,
+          provider: connection(pipeline.analysis), excerpts: connection(pipeline.excerpts),
+          writer: connection(pipeline.narrative),
+          reviewer: pipeline.review === null ? undefined : connection(pipeline.review, false),
+          format: "json" });
+      },
+    });
+    let hostedReady = false;
+    if (!flags.local) {
+      try {
+        const response = await fetch(new URL(bridge.url).origin + new URL(bridge.url).pathname,
+          { signal: AbortSignal.timeout(3000), redirect: "error" });
+        hostedReady = response.ok && (await response.text()).includes('<meta name="vispaper-bridge" content="1">');
+      } catch { /* The packaged viewer remains available without network access. */ }
+      if (!hostedReady) console.error("线上 Viewer 尚未更新或无法访问，已使用 CLI 自带的本机 Viewer。");
+    }
+    const url = hostedReady ? bridge.url : bridge.localUrl;
+    print(`Viewer: ${url}\n${hostedReady ? `本机 Viewer: ${bridge.localUrl}\n` : ""}桥接已启动；保持终端运行，Ctrl+C 断开连接。`,
+      { url, localUrl: bridge.localUrl, hostedUrl: bridge.url, endpoint: bridge.endpoint, generate });
+    const close = (): void => {
+      process.removeListener("SIGINT", close); process.removeListener("SIGTERM", close);
+      void bridge.close().catch(error => { console.error(String(error)); process.exitCode = 1; });
+    };
+    process.once("SIGINT", close); process.once("SIGTERM", close);
+    if (!flags["no-open"]) {
+      try {
+        const command = process.platform === "darwin" ? "/usr/bin/open" : process.platform === "win32" ? "rundll32.exe" : "xdg-open";
+        const args = process.platform === "win32" ? ["url.dll,FileProtocolHandler", url] : [url];
+        const opened = await runProcess(command, args, { timeoutMs: 10000 });
+        if (opened.exitCode !== 0) console.error("无法自动打开浏览器，请打开上面的 Viewer 链接。");
+      } catch { console.error("无法自动打开浏览器，请打开上面的 Viewer 链接。"); }
+    }
+  };
+  if (command === "view" || command === "bridge") {
+    if (command === "view" && !positionals[1]) throw new Error("Provide a report.json or report.portable.json path");
+    await launchBridge(positionals[1] ? resolve(positionals[1]) : undefined, command === "bridge");
+    return;
+  }
   if (command === "doctor") {
     const targets = flags.provider
       ? [flags.provider]
@@ -228,14 +291,16 @@ async function main(): Promise<void> {
   }
   if (command === "demo") {
     const output = resolve(
-      flags.out ?? (flags.teaching ? "output/teaching-demo" : "output/demo"),
+      flags.out ?? (flags.components ? "output/components-demo" : flags.teaching ? "output/teaching-demo" : "output/demo"),
     );
-    if (flags.teaching) await createDemo(output, outputFormat);
+    if (flags.components) await createComponentsDemo(output, outputFormat);
+    else if (flags.teaching) await createDemo(output, outputFormat);
     else await createPaperExample(output, outputFormat);
     print(
-      `${flags.teaching ? "Teaching fixture" : "The Override Gap · arXiv:2604.23750v3"}\n${artifactText(output)}`,
+      `${flags.components ? "Component showcase · fictional teaching data" : flags.teaching ? "Teaching fixture" : "The Override Gap · arXiv:2604.23750v3"}\n${artifactText(output)}`,
       artifacts(output),
     );
+    if (flags.open) await launchBridge(join(output, "report.json"));
     return;
   }
   if (command === "serve") {
@@ -287,6 +352,7 @@ async function main(): Promise<void> {
       artifactText(output, selectedFormat),
       artifacts(output, selectedFormat),
     );
+    if (flags.open) await launchBridge(input);
     return;
   }
   if (command !== "explain")
@@ -343,6 +409,7 @@ async function main(): Promise<void> {
     process.removeListener("SIGINT", abort);
     process.removeListener("SIGTERM", abort);
   }
+  if (flags.open) await launchBridge(join(output, "report.json"));
 }
 main().catch((error) => {
   const message = error instanceof Error ? error.message : String(error);

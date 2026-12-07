@@ -4,6 +4,8 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="light">
+    <meta name="referrer" content="no-referrer">
+    <meta name="vispaper-bridge" content="1">
     <meta name="description" content="在浏览器中打开 VisPaper 讲解，沿着图解和原文证据阅读论文。">
     <title>VisPaper · 论文阅读器</title>
     <link rel="icon" href="data:,">
@@ -14,6 +16,25 @@
     <input id="report-file" type="file" accept=".json,application/json" hidden>
     <div id="import-error" class="viewer-message" role="alert" hidden></div>
     <p id="import-status" class="viewer-status" role="status" aria-live="polite"></p>
+    <details id="bridge-panel" class="bridge-panel">
+      <summary>连接本机 CLI / 生成论文讲解</summary>
+      <div class="bridge-content">
+        <p id="bridge-status" role="status" aria-live="polite">运行 <code>vispaper bridge</code>，从终端打开连接链接。</p>
+        <form id="bridge-connect">
+          <label for="bridge-link">或粘贴终端中的 Viewer 连接链接</label>
+          <div class="bridge-connect-row"><input id="bridge-link" type="url" required autocomplete="off" placeholder="https://papervis.kevinzonda.com/#bridge=…"><button class="secondary-button" type="submit">连接</button></div>
+        </form>
+        <form id="generate-form" hidden>
+          <p id="bridge-route" class="bridge-route"></p>
+          <label>论文链接<input name="url" type="url" placeholder="https://arxiv.org/pdf/2604.23750" autocomplete="off"></label>
+          <label>或者选择本机 PDF（优先使用，最多 60 MiB）<input id="paper-file" type="file" accept=".pdf,application/pdf"></label>
+          <div class="bridge-fields"><label>读者背景<input name="audience" required maxlength="2000"></label><label>阅读分钟<input name="minutes" type="number" min="3" max="60" required></label><label>语言<select name="language"><option value="zh">中文</option><option value="en">English</option></select></label></div>
+          <div class="import-actions"><button id="generate-submit" class="primary-button" type="submit">在本机生成讲解</button><button id="generate-cancel" class="secondary-button" type="button" hidden>取消任务</button></div>
+          <p class="bridge-route">PDF 交给本机 CLI 处理；模型调用沿用本机配置和账号。保持桥接终端运行。</p>
+        </form>
+        <pre id="bridge-logs" aria-live="off"></pre>
+      </div>
+    </details>
     <div id="viewer-home">
       <header class="topbar">
         <a class="brand" href="./"><span class="brand-mark">v<span>p</span></span>VisPaper<span class="brand-caption">PAPERS, MADE READABLE</span></a>

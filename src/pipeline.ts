@@ -226,7 +226,7 @@ export async function explainPaper(options: PipelineOptions): Promise<Report> {
           name: `excerpts-${i + 1}`,
           provider: options.excerpts ?? options.provider,
           schema: excerptSchema,
-          prompt: `Extract 6-10 short, representative VERBATIM passages from this paper chunk. Cover its problem, prior work, method, experimental numbers WITH method/metric labels, and limitations when present. Prefer short continuous passages of 1-3 sentences. Keep exact wording and source punctuation; preserve hyphens in line-broken words. Never join material from different pages, separated paragraphs, or nonconsecutive table rows into one quote. Omit reference-list entries. Page numbers are explicitly marked.\n${part}`,
+          prompt: `Extract 6-10 short, representative VERBATIM passages from this paper chunk. Cover its problem, prior work, method, experimental numbers WITH method/metric labels, and limitations when present. For plots preserve exact paired x/y observations in one continuous passage; for tables retain the row/column meaning and units. Prefer short continuous passages of 1-3 sentences. Keep exact wording and source punctuation; preserve hyphens in line-broken words. Never join material from different pages, separated paragraphs, or nonconsecutive table rows into one quote. Omit reference-list entries. Page numbers are explicitly marked.\n${part}`,
           prepare: (value) => ({
             ...value,
             excerpts: groundQuotes(value.excerpts, source.pages),
@@ -265,7 +265,7 @@ export async function explainPaper(options: PipelineOptions): Promise<Report> {
         ...value,
         evidence: groundQuotes(value.evidence, source.pages),
       }),
-      prompt: `Analyze this paper for a reader with this background: ${JSON.stringify(options.reader.audience)}. Write explanations in ${language}; evidence quotes MUST remain in the source language. Identify prerequisites and 8-18 atomic claims covering background, problem, prior, method, result, limitation. Give evidence unique e1,e2,... IDs and claims c1,c2,... IDs. Each evidence quote MUST be an EXACT continuous extract on its stated page; no ellipses or stitched passages. Prefer short quotes. For numeric comparisons quote both the method/metric label and value, with units and comparison conditions. Do not infer broad superiority. If limitations are unstated, mark a conservative evidence-grounded interpretation.\nSOURCE:\n${context}`,
+      prompt: `Analyze this paper for a reader with this background: ${JSON.stringify(options.reader.audience)}. Write explanations in ${language}; evidence quotes MUST remain in the source language. Identify prerequisites and 8-18 atomic claims covering background, problem, prior, method, result, limitation. Give evidence unique e1,e2,... IDs and claims c1,c2,... IDs. Each evidence quote MUST be an EXACT continuous extract on its stated page; no ellipses or stitched passages. Prefer short quotes. For numeric comparisons quote both the method/metric label and value, with units and comparison conditions. For a potential line or scatter plot, keep BOTH numeric coordinates of each paired observation in one continuous quote, with its series and condition; do not infer values from a figure image. Do not infer broad superiority. If limitations are unstated, mark a conservative evidence-grounded interpretation.\nSOURCE:\n${context}`,
       validate: (a) => validateAnalysis(a, source),
     });
     await saveJSON(join(options.output, "analysis.json"), analysis);
@@ -275,7 +275,17 @@ export async function explainPaper(options: PipelineOptions): Promise<Report> {
       name: "narrative",
       provider: options.writer ?? options.provider,
       schema: narrativeSchema,
-      prompt: `Create a ${options.reader.minutes}-minute explanation in ${language} for ${JSON.stringify(options.reader.audience)}. Exactly six sections in order: background, problem, prior, method, results, limits. Each section answers a concrete reader question, has concise paragraphs and a takeaway, and cites existing claim IDs. Use one running example if useful, labeling it as pedagogical. Keep technical terms explained. Choose 3-5 useful visuals across the six sections; use none for the others.\nVISUAL RULES: flow/comparison are qualitative schematics: preserve processing order, assumptions, and differences, no invented performance numbers. They include step-through controls automatically. chart is for reported numeric data ONLY, each row's value must appear verbatim in its evidence quote and label/unit/metric must be supported there; no derived values, no merging datasets or incomparable metrics. Use source or none if extraction is ambiguous. equation may show faithful LaTeX and variable meanings, no fabricated simulator. source shows an original page image, available pages: ${JSON.stringify(imagePages)}. Every non-none visual cites existing evidence IDs. The note must explain purpose and simplifications. Do not output arbitrary HTML, JS, SVG or a freeform chart specification.\nVERIFIED ANALYSIS:\n${JSON.stringify(analysis)}`,
+      prompt: `Create a ${options.reader.minutes}-minute explanation in ${language} for ${JSON.stringify(options.reader.audience)}. Exactly six sections in order: background, problem, prior, method, results, limits. Each section answers a concrete reader question and has a takeaway and existing claimIds. Use an ordered blocks array inside each section to interleave paragraph blocks and useful visuals. Every section needs at least one paragraph; each paragraph has text and existing claimIds. Do not include the legacy paragraphs or visual fields. Keep technical terms explained and label pedagogical examples. Prefer 3-7 useful visuals across the report; a section may contain several visuals separated by explanation, with at most 12 total blocks per section.
+VISUAL RULES:
+- flow/comparison are qualitative schematics. Preserve processing order, assumptions and differences; no invented performance numbers. Only flow has step-through controls.
+- chart is a categorical horizontal bar chart of reported numeric values; each value must appear in its cited quote, with supported labels/units/conditions.
+- table compares reported values across declared columns. Give the table a rowLabel and each column an id, label and unit, describe the comparison conditions, and provide exactly one cell per column in each row. Each cell has columnId, value and evidenceIds. Values may be numbers or short text such as an explicitly noted missing measurement. Every numeric token in a cell must appear in its cited excerpts; do not calculate or invent values. Cell evidenceIds must also be listed in the table evidenceIds.
+- plot supports chartType line or scatter, with quantitative x/y axes and explicit xUnit/yUnit, conditions and series labels. Each point is {x,y,series,evidenceId}; BOTH coordinates must appear in the SAME evidence quote, and belong to that paired observation. Never combine coordinates from separate observations, interpolate measurements, fit a curve, aggregate runs or mix incompatible metrics/conditions. Each line series needs at least two distinct x values. Use a table or source if exact paired coordinates are unavailable. The renderer connects reported line points with straight segments.
+- diagram is a qualitative node-and-edge diagram for module structure, branches and merges. Nodes have unique id, label, detail and evidenceIds; edges have from/to node IDs, label and evidenceIds. Each item's evidenceIds must be listed in the diagram evidenceIds. Layout is automatic; do not supply positions or code. Cycles are allowed when the source supports them.
+- equation shows faithful LaTeX and variable meanings; source shows an original page image, available pages: ${JSON.stringify(imagePages)}.
+Every visual includes label, note and evidenceIds, all referring to existing evidence. Notes explain purpose, conditions and simplifications. Use source when a plot is only available as a screenshot or extraction is ambiguous. Paragraph-only sections need no placeholder visual. Do not output arbitrary HTML, JS, SVG, a freeform Vega specification, or a fabricated simulator.
+VERIFIED ANALYSIS:
+${JSON.stringify(analysis)}`,
       validate: (n) => validateNarrative(n, analysis, source),
     });
     await saveJSON(join(options.output, "narrative.json"), narrative);
@@ -285,7 +295,7 @@ export async function explainPaper(options: PipelineOptions): Promise<Report> {
         name: "review",
         provider: options.reviewer,
         schema: reviewSchema,
-        prompt: `Review the following explanation against its cited evidence for factual or pedagogical problems. Check whether numeric labels, units, comparisons and conditions are supported, and whether schematic steps and formulas faithfully represent the method. Quote containment alone does NOT prove entailment. Flag serious contradictions as error; uncertainty as warning. Return sectionId using existing IDs. Analysis: ${JSON.stringify(analysis)}\nNarrative: ${JSON.stringify(narrative)}`,
+        prompt: `Review the following explanation against its cited evidence for factual or pedagogical problems. Check whether numeric labels, units, comparisons and conditions are supported, and whether schematic steps and formulas faithfully represent the method. Quote containment alone does NOT prove entailment. For tables check every cell against its cited method, metric, unit and conditions. For plots check that x and y belong to the same observation and series; the mere presence of both numbers does not prove their pairing. For diagrams check node and edge semantics, order and branching. Flag serious contradictions as error; uncertainty as warning. Return sectionId using existing IDs. Analysis: ${JSON.stringify(analysis)}\nNarrative: ${JSON.stringify(narrative)}`,
       });
       await saveJSON(join(options.output, "review.json"), review);
       warnings.push(
@@ -303,7 +313,7 @@ export async function explainPaper(options: PipelineOptions): Promise<Report> {
         "Automated checks verify quote locations, references and numeric presence. Semantic fidelity and comparison conditions still require review.",
       );
     const report: Report = {
-      version: 1,
+      version: 2,
       generatedAt: new Date().toISOString(),
       provider: options.provider.name,
       reader: options.reader,
@@ -315,7 +325,7 @@ export async function explainPaper(options: PipelineOptions): Promise<Report> {
         checks: [
           "Exact source-quote matching",
           "Valid evidence and claim references",
-          "Chart values present in cited excerpts",
+          "Visual values and plot coordinates present in cited excerpts",
           "Six-part narrative structure",
           ...(options.reviewer
             ? [`Model review: ${options.reviewer.name}`]

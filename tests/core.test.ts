@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { z } from "zod";
 import { createDemo } from "../src/demo.js";
+import { toBlockNarrative } from "../src/content.js";
 import {
   parseJSON,
   invocation,
@@ -19,7 +20,7 @@ import { explainPaper, structured } from "../src/pipeline.js";
 import { validateAnalysis, validateNarrative } from "../src/validation.js";
 import { extractSource } from "../src/source.js";
 import { escapeHTML, safeJSON } from "../src/render.js";
-import type { Report } from "../src/schema.js";
+import type { ReportV1 as Report } from "../src/schema.js";
 
 let root: string;
 let report: Report;
@@ -244,7 +245,7 @@ test("whole pipeline exports a checked report and resumes without model calls", 
       return {
         text: JSON.stringify(
           (request.schema as any).properties.sections
-            ? report.narrative
+            ? toBlockNarrative(report.narrative)
             : report.analysis,
         ),
         provider: "fixture",
@@ -280,7 +281,7 @@ test("serious model review errors stop export and persist failure state", async 
       return {
         text: JSON.stringify(
           (request.schema as any).properties.sections
-            ? report.narrative
+            ? toBlockNarrative(report.narrative)
             : report.analysis,
         ),
         provider: "fixture",

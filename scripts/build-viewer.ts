@@ -2,7 +2,7 @@ import { build } from "esbuild";
 import { mkdir, mkdtemp, copyFile, readFile, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { createDemo } from "../src/demo.js";
+import { createComponentsDemo } from "../src/components-demo.js";
 
 const output = resolve("dist/viewer");
 await mkdir(output, { recursive: true });
@@ -24,7 +24,7 @@ await writeFile(join(output, ".nojekyll"), "");
 const temp = await mkdtemp(join(tmpdir(), "vispaper-viewer-demo-"));
 try {
   // This explicit teaching fixture needs neither Python nor a model login.
-  await createDemo(temp, "json");
+  await createComponentsDemo(temp, "json");
   await copyFile(join(temp, "report.portable.json"), join(output, "demo.json"));
 } finally {
   await rm(temp, { recursive: true, force: true });

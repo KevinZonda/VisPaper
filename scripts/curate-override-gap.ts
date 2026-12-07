@@ -4,9 +4,9 @@ import { resolve, join } from "node:path";
 import { z } from "zod";
 import {
   analysisSchema,
-  narrativeSchema,
+  legacyNarrativeSchema as narrativeSchema,
   type PaperSource,
-  type Report,
+  type ReportV1 as Report,
 } from "../src/schema.js";
 import { validateAnalysis, validateNarrative } from "../src/validation.js";
 import { saveJSON, structured } from "../src/pipeline.js";

@@ -51,6 +51,36 @@ function run(command, args, cwd = work) {
   });
 }
 let server;
+async function withBridge(cli, args, check) {
+  const child = spawn(cli, [...args, "--local", "--no-open", "--json"], {
+    cwd: work, env: childEnvironment, stdio: ["ignore", "pipe", "pipe"],
+  });
+  const closed = new Promise(resolve => child.once("close", resolve));
+  let stderr = "";
+  child.stderr.setEncoding("utf8"); child.stderr.on("data", text => { stderr += text; });
+  try {
+    const listening = await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(`Bridge did not start: ${stderr}`)), 15000);
+      let buffer = "";
+      child.stdout.setEncoding("utf8");
+      child.stdout.on("data", chunk => {
+        buffer += chunk;
+        const lines = buffer.split("\n"); buffer = lines.pop();
+        for (const line of lines) {
+          try { const value = JSON.parse(line); if (value.endpoint) { clearTimeout(timer); resolve(value); } }
+          catch (error) { clearTimeout(timer); reject(error); }
+        }
+      });
+      child.on("error", error => { clearTimeout(timer); reject(error); });
+      child.on("close", code => { clearTimeout(timer); reject(new Error(`Bridge exited ${code}: ${stderr}`)); });
+    });
+    const token = new URLSearchParams(new URL(listening.url).hash.slice(1)).get("token");
+    const api = (path, init = {}) => fetch(`${listening.endpoint}/v1/${path}`, {
+      ...init, headers: { Origin: listening.endpoint, Authorization: `Bearer ${token}`, ...init.headers },
+    });
+    await check(listening, api);
+  } finally { child.kill("SIGTERM"); await closed; }
+}
 try {
   console.log("Packing the executable and runtime assets…");
   const [packed] = JSON.parse(
@@ -203,7 +233,8 @@ try {
       "appendFileSync(" +
         JSON.stringify(trace) +
         ",JSON.stringify({name,model:args.includes('--model')?args[args.indexOf('--model')+1]:null})+'\\n');",
-      "const e=JSON.parse(readFileSync(fixture+'/analysis.json')).evidence[0];const text=name==='review'?JSON.stringify({summary:'Fixture review',issues:[]}):name==='excerpts'?JSON.stringify({excerpts:[{page:e.page,quote:e.quote,topic:'background'}]}):readFileSync(fixture+'/'+name+'.json','utf8');",
+      "const e=JSON.parse(readFileSync(fixture+'/analysis.json')).evidence[0];let text=name==='review'?JSON.stringify({summary:'Fixture review',issues:[]}):name==='excerpts'?JSON.stringify({excerpts:[{page:e.page,quote:e.quote,topic:'background'}]}):readFileSync(fixture+'/'+name+'.json','utf8');",
+      "if(name==='narrative'){const n=JSON.parse(text);n.sections=n.sections.map(({paragraphs,visual,...s})=>({...s,blocks:paragraphs.map(text=>({kind:'paragraph',text,claimIds:s.claimIds})).concat(visual.kind==='none'?[]:[visual])}));text=JSON.stringify(n);}",
       "writeFileSync(args[args.indexOf('--output-last-message')+1],text);",
     ].join("\n"),
   );
@@ -418,8 +449,37 @@ try {
     run(cli, ["explain", "does-not-exist.pdf", "--config", badConfig]),
     /pipeline.analysis: Unknown provider/,
   );
+  await withBridge(cli, ["view", join(demo.output, "report.json")], async (bridge, api) => {
+    assert.equal((await (await api("session")).json()).generate, false);
+    assert.equal((await (await api("reports/initial")).json()).narrative.title, portable.narrative.title);
+    const html = await (await fetch(bridge.localUrl)).text();
+    assert.ok(html.includes('id="generate-form"'));
+    assert.ok((await fetch(new URL("viewer.js", bridge.localUrl))).ok);
+    assert.equal((await api("jobs", { method: "POST" })).status, 403);
+  });
+  await withBridge(cli, ["demo", "--teaching", "--open", "--out", join(work, "open teaching")], async (_, api) => {
+    assert.ok((await api("reports/initial")).ok);
+  });
+  await withBridge(cli, ["bridge", "--config", named, "--out", join(work, "bridge jobs")], async (_, api) => {
+    assert.equal((await (await api("session")).json()).generate, true);
+    const submitted = await api("jobs?minutes=9&language=zh", { method: "POST", headers: { "Content-Type": "application/pdf" },
+      body: await readFile(join(installed, "tests/fixtures/teaching-paper.pdf")) });
+    assert.equal(submitted.status, 202);
+    const { id } = await submitted.json();
+    let job;
+    for (let attempt = 0; attempt < 100; attempt++) {
+      job = await (await api(`jobs/${id}`)).json();
+      if (job.status !== "running") break;
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    assert.equal(job.status, "complete", job.error);
+    assert.ok(job.logs.some(line => /analysis/.test(line)));
+    const report = await (await api(`reports/${id}`)).json();
+    assert.equal(report.reader.minutes, 9);
+    assert.ok(report.source.pages.every(page => page.image.startsWith("data:image/jpeg;base64,")));
+  });
   console.log(
-    "PASS: installed CLI, exports, local/URL input, named stage routing, per-profile models, review disabling, CLI overrides, and startup validation.",
+    "PASS: installed CLI, exports, local/URL input, named stage routing, models, overrides, startup validation, automatic viewer handoff, and bridge PDF generation.",
   );
   console.log(
     "Model calls used deterministic fixtures; no live AI request was made.",
