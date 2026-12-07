@@ -132,7 +132,13 @@ Report v2 的可选 `background` 包含概念卡片和实际引用过的原论�
 
 `overview-schema.ts` 定义独立于六段叙事的作者与概念关系数据，保存在 `analysis.overview`。持久化 analysis schema 保持该字段可选，以兼容旧报告；新生成使用 `analysisGenerationSchema` 强制要求它。长论文分析除摘录外，额外获得有页码和字节上限的首页与参考文献开头，避免摘录流程丢掉作者和概念出处。作者与机构必须附当前论文的连续引文，发表年份和版本年份分开标记；不明确的元数据省略。
 
-图的节点最多 8 个，有且仅有一个 focus；边最多 12 条，方向为前作／基础概念到采用或讨论它的工作。used_by、extended_by、compared_with、unified_by、basis_for 区分采用、扩展、比较、统一与理论基础。每个节点和边引用当前论文 evidence，conceptId 只能绑定当前概念计划中的术语或别名。`overview.ts` 校验作者与年份出处、唯一 ID、端点、连通性和证据引用，语义关系由主 reviewer 检查。主审查允许 sectionId overview，修正协议的 replaceOverview 只替换导读数据，仍需完整校验与独立复审。
+图的节点最多 12 个，有且仅有一个 focus；边最多 20 条，方向为前作／基础概念到采用或讨论它的工作。used_by、extended_by、compared_with、unified_by、basis_for 区分采用、扩展、比较、统一与思想／理论基础。每个节点和边引用当前论文 evidence，conceptId 只能绑定当前概念计划中的术语或别名。`overview.ts` 校验作者与年份出处、唯一 ID、端点、连通性和证据引用，语义关系由主 reviewer 检查。主审查允许 sectionId overview，修正协议的 replaceOverview 只替换导读数据，仍需完整校验与独立复审。
+
+可选 domains 保存领域 ID、描述、归类依据与 parentId；节点的 domainIds 支持多重归属。父领域需存在且不能循环，归属与领域证据逐项验证。`lineage-layout.ts` 计算最短关系距离，独立于边的 context（method / related_work / preliminaries）；默认一跳，按需展开背景。领域布局把共享工作放在交汇处，领域包围区分段扩展，避免把无关节点中心圈入该领域。没有领域信息的旧报告继续用原分层布局。生成只允许已经在当前原文中核实的路径，不自动递归搜索被引论文。
+
+`method-schema.ts` 为 v2 方法节定义可选 walkthrough，包含一个贯穿示例、术语和 3–7 个有 claimIds 的步骤。每步独立记录 input / action / output / why / example；lineageNodeIds 绑定已有研究图节点。`sectionClaimIds` 汇总这些新引用，校验拒绝重复步骤 ID、未知 claim、未知节点和非方法节的 walkthrough。主生成提示要求提供逐步路径，主 reviewer 同时核对过程、示例及其与技术内容的一致性；clarity 建议与事实错误仍分别处理。
+
+`method-html.ts` 与 `method-reader.ts` 提供逐步／全部阅读、术语与技术细节展开，以及研究关系到具体步骤的跳转。完整原 blocks 保留在技术展开区。阅读位置捕获跳过不可见内容，并能记录 method-step ID；恢复时先显示对应步骤或展开祖先 details，再还原视口偏移。新字段可缺省，v1/v2 旧报告不自动迁移或补写，静态阅读仍不调用模型。
 
 `overview-html.ts` 与 `overview-reader.ts` 为离线 HTML 和 Viewer 共用，复用确定性 diagram 布局、证据弹窗和背景概念卡片。节点、SVG 连线和关系列表支持鼠标与键盘选择；移动端溢出限制在图内。阅读路线加入 00，滚动观察器包含前置信息区。没有概念卡片的节点仍可展示本文证据；已解析的原论文显示标题、作者、年份及原有阅读入口。作者和年份由参考文献定位后的 arXiv 元数据返回，旧来源缓存中允许缺失这些字段。图不执行递归文献扩展，静态阅读不调用模型。
 
