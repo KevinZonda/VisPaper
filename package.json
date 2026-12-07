@@ -2,6 +2,7 @@
   "name": "vispaper",
   "version": "0.1.0",
   "private": true,
+  "packageManager": "pnpm@9.9.0",
   "type": "module",
   "description": "Evidence-grounded paper explanations as portable interactive HTML, using local coding-agent CLIs.",
   "bin": {
@@ -25,7 +26,7 @@
     "example:generate": "tsx src/cli.ts explain examples/2604.23750v3.pdf --audience '了解机器学习基础，希望通过具体例子理解 LoRA、超网络和知识冲突的新读者' --minutes 15 --out output/override-gap",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test tests/*.test.ts",
-    "build": "tsc && node scripts/build-client.mjs && npm run build:viewer",
+    "build": "tsc && node scripts/build-client.mjs && tsx scripts/build-viewer.ts",
     "build:viewer": "tsx scripts/build-viewer.ts",
     "prepack": "npm run build",
     "install:cli": "npm run build && npm link --ignore-scripts",

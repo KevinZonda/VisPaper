@@ -91,6 +91,30 @@ vispaper export output/my-paper/report.json
 
 仓库提供 [Viewer Pages 工作流](.github/workflows/viewer-pages.yml)。在仓库 **Settings → Pages → Build and deployment → Source** 选择 **GitHub Actions**，推送到 `master` 或手动运行该工作流即可构建并发布 `dist/viewer/`。工作流不处理用户论文、不调用模型；发布目录包含阅读器与教学示例。配置步骤参见 [GitHub 官方文档](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)。
 
+### Vercel 与 pnpm
+
+仓库的 [vercel.json](vercel.json) 已配置静态 Viewer 构建。将仓库导入 Vercel，Root Directory 保持项目根目录，Framework Preset 使用 **Other**。配置使用以下命令与目录：
+
+| 设置 | 值 |
+| --- | --- |
+| Install Command | `pnpm install --frozen-lockfile` |
+| Build Command | `pnpm run build:viewer` |
+| Output Directory | `dist/viewer` |
+
+本地可以执行相同命令：
+
+```bash
+pnpm install --frozen-lockfile
+pnpm run build:viewer
+
+# 同时构建 CLI 和 Viewer
+pnpm run build
+```
+
+`pnpm-lock.yaml` 从现有 npm 锁文件导入；`package.json` 声明 pnpm 9.9.0。npm 锁文件继续供现有 npm 和 GitHub Pages 流程使用，调整依赖时应同步两份锁文件。Vercel 的包管理器识别与版本选择见 [官方文档](https://vercel.com/docs/package-managers)。若需要 Vercel 严格使用声明的 pnpm 版本，可按 [Corepack 配置说明](https://vercel.com/docs/builds/configure-a-build#corepack) 添加项目环境变量 `ENABLE_EXPERIMENTAL_COREPACK=1`。
+
+Vercel 只发布 `dist/viewer` 中的静态文件，无需模型 CLI、Python、API key 或服务端函数。论文生成仍在本机执行，生成的便携 JSON 在阅读器中本地导入。
+
 ## 处理自己的论文
 
 ```bash
