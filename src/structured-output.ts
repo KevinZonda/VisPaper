@@ -2,11 +2,16 @@ type Schema = Record<string, unknown>;
 const object = (value: unknown): value is Schema => value !== null && typeof value === "object" && !Array.isArray(value);
 
 function dereference(schema: Schema, root: Schema): Schema {
-  if (typeof schema.$ref !== "string" || !schema.$ref.startsWith("#/")) return schema;
-  let resolved: unknown = root;
-  for (const part of schema.$ref.slice(2).split("/"))
-    resolved = object(resolved) ? resolved[part.replace(/~1/g, "/").replace(/~0/g, "~")] : undefined;
-  return object(resolved) ? { ...resolved, ...Object.fromEntries(Object.entries(schema).filter(([key]) => key !== "$ref")) } : schema;
+  const seen = new Set<string>();
+  while (typeof schema.$ref === "string" && schema.$ref.startsWith("#/") && !seen.has(schema.$ref)) {
+    seen.add(schema.$ref);
+    let resolved: unknown = root;
+    for (const part of schema.$ref.slice(2).split("/"))
+      resolved = object(resolved) ? resolved[part.replace(/~1/g, "/").replace(/~0/g, "~")] : undefined;
+    if (!object(resolved)) break;
+    schema = { ...resolved, ...Object.fromEntries(Object.entries(schema).filter(([key]) => key !== "$ref")) };
+  }
+  return schema;
 }
 
 /** Structural branch selection; the original Zod schema still validates all constraints. */
@@ -23,9 +28,9 @@ function matches(value: unknown, raw: unknown, root: Schema): boolean {
     : type === "object" ? object(value) : type === "array" ? Array.isArray(value)
     : type === "integer" ? Number.isInteger(value) : typeof value === type)) return false;
   if (object(value) && object(schema.properties)) {
-    if (Array.isArray(schema.required) && schema.required.some(key => typeof key === "string" && !(key in value))) return false;
+    if (Array.isArray(schema.required) && schema.required.some(key => typeof key === "string" && !Object.hasOwn(value, key))) return false;
     for (const [key, child] of Object.entries(value)) {
-      if (!(key in schema.properties)) { if (schema.additionalProperties === false) return false; }
+      if (!Object.hasOwn(schema.properties, key)) { if (schema.additionalProperties === false) return false; }
       else if (!matches(child, schema.properties[key], root)) return false;
     }
   }
@@ -75,7 +80,7 @@ export function decodeStructuredOutput(value: unknown, schema: Schema): unknown 
     if (object(input) && object(node.properties)) {
       const properties = node.properties, required = new Set(Array.isArray(node.required) ? node.required : []);
       return Object.fromEntries(Object.entries(input).flatMap(([key, child]) => {
-        if (!(key in properties)) return [[key, child]];
+        if (!Object.hasOwn(properties, key)) return [[key, child]];
         if (child === null && !required.has(key) && !matches(null, properties[key], schema)) return [];
         return [[key, decode(child, properties[key])]];
       }));
