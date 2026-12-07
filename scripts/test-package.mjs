@@ -94,6 +94,7 @@ try {
     "dist/viewer/index.html",
     "dist/viewer/viewer.js",
     "dist/viewer/demo.json",
+    "tests/fixtures/blocks-paper.md",
     "scripts/extract_pdf.py",
     "skills/required.json",
     "examples/override-gap/report.json",
@@ -217,6 +218,14 @@ try {
       "--json",
     ]),
   );
+
+  const components = JSON.parse(await run(cli, ["demo", "--components", "--out", join(work, "components"), "--json"]));
+  const componentReport = JSON.parse(await readFile(components.portable, "utf8"));
+  assert.equal(componentReport.version, 2);
+  const componentBlocks = componentReport.narrative.sections.flatMap(section => section.blocks);
+  assert.ok(componentBlocks.some(block => block.kind === "table"));
+  assert.ok(componentBlocks.some(block => block.kind === "diagram"));
+  assert.deepEqual(componentBlocks.filter(block => block.kind === "plot").map(block => block.chartType).sort(), ["line", "scatter"]);
 
   const fake = join(temp, "model-fixture.mjs");
   const trace = join(temp, "model-calls.jsonl");

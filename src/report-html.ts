@@ -1,7 +1,7 @@
 import katex from "katex";
 import type { Report, Visual } from "./schema.js";
 import { sectionBlocks, sectionClaimIds, visualEntries } from "./content.js";
-import { layoutDiagram, diagramNodeWidth, diagramNodeHeight } from "./diagram.js";
+import { layoutDiagram } from "./diagram.js";
 
 export const escapeHTML = (value: string): string =>
   value.replace(
@@ -167,7 +167,7 @@ function renderVisual(
     const layout = layoutDiagram(v);
     content = `<div class="diagram" data-visual="${e(id)}"><p class="diagram-hint">${e(t.selectNode)}</p><div class="diagram-scroll" tabindex="0" aria-label="${e(v.label)}"><div class="diagram-board" style="width:${layout.width}px;height:${layout.height}px"><svg class="diagram-links" width="${layout.width}" height="${layout.height}" viewBox="0 0 ${layout.width} ${layout.height}" aria-hidden="true"><defs><marker id="arrow-${e(id)}" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M 0 0 L 8 4 L 0 8 z" /></marker></defs>${layout.edges.map(({ path }) => `<path class="diagram-edge" d="${path}" marker-end="url(#arrow-${e(id)})" />`).join("")}</svg>${layout.nodes.map(({ node, x, y }) => {
       const index = v.nodes.findIndex(item => item.id === node.id);
-      return `<button class="diagram-node${index === 0 ? " active" : ""}" data-node="${index}" aria-pressed="${index === 0}" style="left:${x}px;top:${y}px;width:${diagramNodeWidth}px;height:${diagramNodeHeight}px">${e(node.label)}</button>`;
+      return `<button class="diagram-node${index === 0 ? " active" : ""}" data-node="${index}" aria-pressed="${index === 0}" style="left:${x}px;top:${y}px;width:${layout.nodeWidth}px;height:${layout.nodeHeight}px">${e(node.label)}</button>`;
     }).join("")}</div></div>${v.nodes.map((node, index) => `<div class="diagram-detail" data-node-detail="${index}"${index ? " hidden" : ""}><h4>${e(node.label)}</h4><p>${e(node.detail)}</p><div class="citations">${evidenceButtons(node.evidenceIds, report, t)}</div></div>`).join("")}<details class="diagram-relations"><summary>${e(t.relations)}</summary><ol>${v.edges.map(edge => `<li><p><strong>${e(v.nodes.find(node => node.id === edge.from)!.label)} → ${e(v.nodes.find(node => node.id === edge.to)!.label)}</strong><br>${e(edge.label)}</p><div class="citations">${evidenceButtons(edge.evidenceIds, report, t)}</div></li>`).join("")}</ol></details></div>`;
   }
   if (v.kind === "equation")
