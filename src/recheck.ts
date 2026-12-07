@@ -26,6 +26,18 @@ export async function loadReviewCandidate(input: string, fallback: {
       source: await json("source.json"), analysis: await json("analysis.json"), narrative: await json("narrative.json"),
       verification: { passed: false, checks: [], warnings: ["Saved candidate awaiting independent re-review."] },
     }, false, true);
+    // Carry supplementary content only when the saved export describes this exact candidate.
+    // A failed run can have newer intermediates than its previous successful report.
+    try {
+      const saved = parseReport(await json("report.json"), false, true);
+      if (saved.version === 2 && report.version === 2 && saved.source.sha256 === report.source.sha256
+        && JSON.stringify(saved.analysis) === JSON.stringify(report.analysis)
+        && JSON.stringify(saved.narrative) === JSON.stringify(report.narrative)
+        && JSON.stringify(saved.reader) === JSON.stringify(report.reader)) {
+        report.background = saved.background;
+        report.readingContext = saved.readingContext;
+      }
+    } catch (error) { if ((error as NodeJS.ErrnoException).code && (error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
   }
   // Embed only confined local assets so a separate output directory is safe to use.
   const portable = await createPortableReport(report, directory, true);

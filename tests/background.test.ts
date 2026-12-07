@@ -14,6 +14,7 @@ import { validateAnalysis } from "../src/validation.js";
 import { loadBackgroundSource, resolveReference } from "../src/background-source.js";
 import { backgroundTools } from "../src/paper-tools.js";
 import { compactBackground } from "../src/background.js";
+import { loadReviewCandidate } from "../src/recheck.js";
 import type { ReportV2 } from "../src/schema.js";
 import type { AIProvider } from "../src/providers.js";
 import type { ConceptPlan, BackgroundSource, Concept } from "../src/background-schema.js";
@@ -103,7 +104,7 @@ test("source caches and inspection tools preserve source identity and page bound
   const loaded = await loadBackgroundSource(plan, join(root, "cached"), "b2");
   assert.equal(loaded!.id, "b2"); assert.equal(loaded!.url, original.url);
   const tool = backgroundTools([original])[0]!;
-  assert.equal((await tool.execute({ sourceId: "b1", page: 1 })).data && true, true);
+  assert.deepEqual((await tool.execute({ sourceId: "b1", page: 1 })).data, { sourceId: "b1", page: 1, offset: 0, text: original.pages[0]!.text, nextOffset: null });
   await assert.rejects(tool.execute({ sourceId: "paper", page: 1 }), /Unknown/);
   assert.equal(compactBackground({ sources: [original], concepts: [] }).sources.length, 0);
 });
@@ -137,6 +138,8 @@ test("generation builds and independently reviews sourced cards, preserves six s
   assert.equal(value.narrative.sections.length, 6);
   assert.deepEqual(calls, ["analysis", "narrative", "review", "background", "background-review"]);
   parseReport(JSON.parse(await readFile(join(options.output, "report.portable.json"), "utf8")), true);
+  const recheck = await loadReviewCandidate(options.output, { reader: base.reader, provider: options.provider.name });
+  assert.deepEqual(recheck.report.background, value.version === 2 ? value.background : undefined);
   await explainPaper(options);
   assert.equal(calls.length, 5);
 });

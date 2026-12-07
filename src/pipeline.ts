@@ -457,6 +457,10 @@ ${JSON.stringify(analysis)}`,
       const gate = gateReview(review);
       await saveJSON(join(options.output, "background.review.json"), review);
       await saveJSON(join(options.output, "background.review.gate.json"), gate);
+      const history = join(options.output, ".reviews", run.id);
+      await mkdir(history, { recursive: true });
+      await saveJSON(join(history, "background.raw.json"), review);
+      await saveJSON(join(history, "background.gate.json"), gate);
       warnings.push(...gate.warnings.map(issue => reviewWarning(issue, options.reader.language)));
       const excluded = new Set(gate.blockers.map(issue => issue.sectionId));
       warnings.push(...gate.blockers.map(issue => `Background card ${issue.sectionId} omitted after review: ${issue.message}`));

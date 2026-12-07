@@ -54,7 +54,7 @@ Check every table cell's method, metric, units and conditions. Check plots for p
 export async function archiveReviewHistory(output: string, runId: string): Promise<void> {
   const destination = join(output, ".reviews", runId, "previous");
   await mkdir(destination, { recursive: true });
-  for (const name of ["run.json", "review.json", "review.gate.json", "report.json", ".loop"]) {
+  for (const name of ["run.json", "review.json", "review.gate.json", "background.review.json", "background.review.gate.json", "background.json", "report.json", ".loop"]) {
     try { await cp(join(output, name), join(destination, name), { recursive: true, errorOnExist: true, force: false }); }
     catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
   }

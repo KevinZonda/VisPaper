@@ -86,6 +86,7 @@ try {
   assert.ok(await evaluate('return document.querySelector(".reading-context").textContent.includes("窗口检索");'));
   await click("← 返回上篇论文");
   await waitFor(`return document.querySelector("#reader-root h1")?.textContent===${JSON.stringify(parent.narrative.title)};`, "parent navigation");
+  console.log(JSON.stringify({positionExpected:parentScroll,positionActual:await evaluate("return scrollY;"),title:await evaluate("return document.querySelector(\"#reader-root h1\").textContent;")}));
   await waitFor(`return Math.abs(scrollY-${parentScroll})<10;`, "reading position restored");
   await click("窗口方法"); await click("解读原论文");
   await waitFor('return document.querySelector("[data-explain-concept=windowed-retrieval]").textContent.includes("打开原论文解读");', "cached child ready");
