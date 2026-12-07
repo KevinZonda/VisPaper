@@ -48,7 +48,7 @@ Pi 根据模型 contextWindow 计算原文字节预算，预留提示、工具�
 
 `review.ts` 要求审查模型明确分类问题，以 `factual-gate-v1` 派生发布决定。事实、依据、数值、比较条件（factual/evidence/numeric/comparison）的 error 阻断；清晰度和展示建议（clarity/presentation）进入 warning，并记录 modelSeverity。原始 review 不改写，不根据消息关键词推断类别；旧的无分类 error 保持阻断。错误的科学含义、数值或比较条件不得用建议类别绕过。能容纳时，审查提示同时提供原文与候选；Pi 也可查阅原页。
 
-`agent.mode=auto` 在选用 Pi 连接时启用有限修正，纯 CLI 默认保持阶段模式。阻断问题触发 `revision.ts` 的补丁协议：追加 evidence、替换已有 claim、替换已有 section；已有证据不可覆盖。新增引文先定位回原文，再对完整 analysis/narrative 校验。未涉及的内容保持原数据，章节顺序不变。新的独立 review 接受候选后才能发布；warning 保留在报告中。超出修正次数仍有阻断问题会失败。
+`agent.mode=auto` 在选用 Pi 连接时启用有限修正，纯 CLI 默认保持阶段模式。阻断问题触发 `revision.ts` 的补丁协议：追加 evidence、替换已有 claim、替换已有 section，以及可选的 replaceSummary（title/dek/takeaways 整组替换）；已有证据不可覆盖。证据账本上限 100 条，每个补丁最多追加 12 条。新增引文先定位回原文，再对完整 analysis/narrative 校验。未涉及的内容保持原数据，章节顺序不变。新的独立 review 接受候选后才能发布；warning 保留在报告中。超出修正次数仍有阻断问题会失败。
 
 `recheck.ts` 为 `vispaper review` 读取完整报告或失败运行的三份中间数据，经完整解析与证据验证、v1→v2 归一化、受限图片内嵌后传入 pipeline.resumeCandidate。该路径跳过提取、摘录、分析和初次叙事，要求 reviewer，复用审查、修正与发布流程。`review.json` 保留原模型结果，`review.gate.json` 记录应用判断；每轮另存 `.reviews/<runId>/`。原地复审前备份旧运行、审查、报告和 `.loop/`，不会覆盖原始判断而不留记录。
 
