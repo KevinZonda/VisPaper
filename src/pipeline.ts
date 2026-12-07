@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import {
   analysisSchema,
+  analysisGenerationSchema,
   narrativeSchema,
   jsonSchema,
   type PaperSource,
@@ -28,6 +29,7 @@ import { archiveReviewHistory, gateReview, reviewInstructions, reviewSchema, rev
 import { backgroundSchema, conceptDraftSchema, type Background, type BackgroundSource, type ReadingContext } from "./background-schema.js";
 import { backgroundContext, compactBackground, validateBackground } from "./background.js";
 import { loadBackgroundSource } from "./background-source.js";
+import { groundOverview, overviewSourceContext } from "./overview.js";
 
 export interface PipelineOptions {
   input: string;
@@ -287,13 +289,14 @@ export async function explainPaper(options: PipelineOptions): Promise<Report> {
       ...common,
       name: "analysis",
       provider: options.provider,
-      schema: analysisSchema,
+      schema: analysisGenerationSchema,
       tools: paperTools({ source, output: options.output, candidate: {
-        schema: analysisSchema, validate: value => validateAnalysis(analysisSchema.parse(value), source),
+        schema: analysisGenerationSchema, validate: value => validateAnalysis(analysisGenerationSchema.parse(value), source),
       } }),
       prepare: (value) => ({
         ...value,
         evidence: groundQuotes(value.evidence, source.pages),
+        overview: groundOverview(value.overview, source),
       }),
       prompt: `Analyze this paper for a reader with this background: ${JSON.stringify(options.reader.audience)}. Write explanations in ${language}; evidence quotes MUST remain in the source language. Identify prerequisites and 8-18 atomic claims covering background, problem, prior, method, result, limitation. Give evidence unique e1,e2,... IDs and claims c1,c2,... IDs. Also return concepts: 3-6 prerequisite concepts that this audience needs to understand the method, or an empty array when no extra background is needed. Each concept has a stable lowercase id, term, up to four unambiguous aliases, and evidenceIds for its occurrence and role in THIS paper. Prefer explaining unfamiliar algorithms and objectives (such as PPO, DPO, or the exact GPO expansion used by this paper) over generic words. If the source contains its original-paper reference, include reference with its full title, page, and one EXACT continuous reference-list quote containing that title. Never guess a title, expand an ambiguous acronym from memory, or invent a reference. Omit reference when no exact citation is available. These are plans; background definitions will be generated separately from inspected sources. Each evidence quote MUST be an EXACT continuous extract on its stated page; no ellipses or stitched passages. Prefer short quotes. For numeric comparisons quote both the method/metric label and value, with units and comparison conditions. For a potential line or scatter plot, keep BOTH numeric coordinates of each paired observation in one continuous quote, with its series and condition; do not infer values from a figure image. Do not infer broad superiority. If limitations are unstated, mark a conservative evidence-grounded interpretation.\nSOURCE:\n${context}`,
       validate: (a) => validateAnalysis(a, source),

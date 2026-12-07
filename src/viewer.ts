@@ -13,7 +13,7 @@ const maxBytes = 100 * 1024 * 1024;
 let dispose: (() => void) | undefined;
 let request = 0;
 let currentText: string | undefined;
-const parents: { text: string; label: string; scroll: number; hash: string }[] = [];
+const parents: { text: string; label: string; scroll: number; hash: string; anchor?: { selector: string; top: number } }[] = [];
 
 async function openReport(read: () => Promise<string>, label: string, navigation: "new" | "child" | "back" = "new"): Promise<boolean> {
   const current = ++request;
@@ -29,7 +29,10 @@ async function openReport(read: () => Promise<string>, label: string, navigation
     const report = parseReport(value, true);
     const html = renderReportBody(report, true);
     if (navigation === "child" && currentText) {
-      parents.push({ text: currentText, label: document.title, scroll: scrollY, hash: location.hash });
+      const sections = [...root.querySelectorAll<HTMLElement>(".orientation,.paper-section,#verification")];
+      const section = sections.filter(section => section.getBoundingClientRect().top <= 0).at(-1) ?? sections[0];
+      parents.push({ text: currentText, label: document.title, scroll: scrollY, hash: location.hash,
+        anchor: section ? { selector: section.id ? `#${section.id}` : ".orientation", top: section.getBoundingClientRect().top } : undefined });
       if (parents.length > 3) parents.shift();
     } else if (navigation === "new") parents.length = 0;
     currentText = text;
@@ -49,7 +52,8 @@ async function openReport(read: () => Promise<string>, label: string, navigation
         parents.pop();
         root.querySelector<HTMLElement>("#return-parent")!.hidden = !parents.length;
         history.replaceState(null, "", location.pathname + location.search + parent.hash);
-        window.scrollTo({ top: parent.scroll, behavior: "instant" });
+        const anchor = parent.anchor && root.querySelector<HTMLElement>(parent.anchor.selector);
+        window.scrollTo({ top: anchor ? scrollY + anchor.getBoundingClientRect().top - parent.anchor!.top : parent.scroll, behavior: "instant" });
       });
     };
     document.documentElement.lang = report.reader.language === "zh" ? "zh-CN" : "en";

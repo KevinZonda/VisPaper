@@ -190,7 +190,7 @@ export function mountBridge(openReport: (read: () => Promise<string>, label: str
         return text;
       } finally {
         signal.removeEventListener("abort", cancelTask);
-        if (job === id || !id) { job = undefined; busy(false); }
+        if (current === epoch && (job === id || !id)) { job = undefined; busy(false); }
       }
     },
   };

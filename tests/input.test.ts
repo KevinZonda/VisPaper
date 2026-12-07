@@ -12,6 +12,7 @@ test("arXiv URLs preserve IDs and versions and normalize abstract links", () => 
     "https://arxiv.org/pdf/2604.23750v3",
   );
   assert.equal(inputName("https://arxiv.org/pdf/2604.23750v3"), "2604.23750v3");
+  assert.equal(inputURL("https://arxiv.org/abs/cs.AI/9901001v2")?.href, "https://arxiv.org/pdf/cs.AI/9901001v2");
   assert.equal(inputName("/tmp/my paper.pdf"), "my-paper");
   assert.equal(inputName("https://example.org/a.pdf?download=1"), "a");
   assert.throws(() => inputURL("ftp://example.org/paper.pdf"), /HTTP/);

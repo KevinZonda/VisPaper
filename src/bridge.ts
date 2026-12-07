@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
-import { mkdir, readFile, writeFile, rename } from "node:fs/promises";
+import { mkdir, readFile, writeFile, rename, rm } from "node:fs/promises";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
@@ -37,6 +37,7 @@ export interface BridgeOptions {
   report?: string;
   generate?: boolean;
   execute?: (task: BridgeTask) => Promise<void>;
+  cacheIdentity?: string;
 }
 class HttpError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -167,7 +168,7 @@ export async function startBridge(options: BridgeOptions) {
             input = inputUrl; reader = { ...options.config.reader, ...overrides };
             readingContext = context;
             if (context) {
-              const key = createHash("sha256").update(JSON.stringify({ url: inputURL(input)!.href, reader, pipeline: options.config.pipeline, providers: options.config.providers })).digest("hex");
+              const key = createHash("sha256").update(JSON.stringify({ url: inputURL(input)!.href, reader, pipeline: options.config.pipeline, providers: options.config.providers, overrides: options.cacheIdentity })).digest("hex");
               libraryFile = join(options.output, ".library", `${key}.json`);
               try {
                 const saved = parseReport(JSON.parse(await readFile(libraryFile, "utf8")), true);
@@ -187,12 +188,18 @@ export async function startBridge(options: BridgeOptions) {
             await (options.execute ?? ((task) => executeBridgeTask(options.config, task)))({ input, output, reader, signal: controller.signal, log, readingContext });
             if (controller.signal.aborted) throw new Error("Cancelled");
             let text = await readFile(join(output, "report.portable.json"), "utf8");
+            controller.signal.throwIfAborted();
             const report = parseReport(JSON.parse(text), true);
             if (readingContext && report.version === 2) { report.readingContext = readingContext; text = JSON.stringify(report); }
             if (libraryFile) {
               await mkdir(dirname(libraryFile), { recursive: true });
               const temp = `${libraryFile}.${id}.tmp`;
-              await writeFile(temp, text); await rename(temp, libraryFile);
+              try {
+                controller.signal.throwIfAborted();
+                await writeFile(temp, text);
+                controller.signal.throwIfAborted();
+                await rename(temp, libraryFile);
+              } finally { await rm(temp, { force: true }); }
             }
             reports.set(id, text); job.status = "complete"; log("讲解已生成");
           }).catch(error => {

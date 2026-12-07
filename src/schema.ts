@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { backgroundSchema, conceptPlanSchema, readingContextSchema, type Background, type ReadingContext } from "./background-schema.js";
+import { overviewSchema } from "./overview-schema.js";
 
 const text = z.string().min(1).max(6000);
 const ids = z.array(z.string().min(1)).min(1).max(30);
@@ -32,11 +33,15 @@ export const analysisSchema = z
     subtitle: text,
     oneSentence: text,
     prerequisites: z.array(text).max(8),
+    overview: overviewSchema.optional(),
     concepts: z.array(conceptPlanSchema).max(6).optional(),
   evidence: z.array(evidenceSchema).min(6).max(100),
     claims: z.array(claimSchema).min(6).max(35),
   })
   .strict();
+
+// Existing reports may omit 00; every newly generated analysis supplies it.
+export const analysisGenerationSchema = analysisSchema.extend({ overview: overviewSchema });
 
 const step = z.object({ title: text, detail: text }).strict();
 const visualBase = { label: text, note: text, evidenceIds: ids };

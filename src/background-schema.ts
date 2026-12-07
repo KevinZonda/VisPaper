@@ -18,6 +18,8 @@ export const conceptPlanSchema = z.object({
 export const backgroundSourceSchema = z.object({
   id: z.string().regex(/^b[1-6]$/),
   title: z.string().min(8).max(500),
+  authors: z.array(short).min(1).max(100).optional(),
+  year: z.number().int().min(1900).max(2100).optional(),
   url: z.url({ protocol: /^https$/ }).refine(value => {
     const url = new URL(value);
     return url.hostname === "arxiv.org" && /^\/abs\/(?:\d{4}\.\d{4,5}|[a-z-]+(?:\.[A-Z]{2})?\/\d{7})(?:v\d+)?$/.test(url.pathname)

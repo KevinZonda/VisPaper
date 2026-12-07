@@ -23,6 +23,14 @@ export async function createDemo(output: string, format: OutputFormat = "both"):
       "上下文：帮助解释一句话含义的周围内容。",
       "Token：衡量文本长度的单位，不等同于字数。",
     ],
+    overview: {
+      authors: [],
+      nodes: [
+        { id: "independent", term: "独立片段检索", summary: "直接返回排名最高的三个片段。", role: "prior", evidenceIds: ["e3"] },
+        { id: "windowed", term: "窗口检索", summary: "为相同种子补上邻近上下文，再合并重叠窗口。", role: "focus", evidenceIds: ["e4"] },
+      ],
+      edges: [{ id: "add-neighbors", from: "independent", to: "windowed", kind: "extended_by", label: "补入相邻片段", explanation: "窗口方法沿用三个种子，为每个种子补入同文档的相邻片段，再合并重叠窗口。", evidenceIds: ["e3", "e4"] }],
+    },
     evidence: [
       {
         id: "e1",

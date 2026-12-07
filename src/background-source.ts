@@ -11,7 +11,7 @@ const unescapeXML = (value: string): string => value.replace(/&(?:amp|lt|gt|quot
 let nextRequest = 0;
 // arXiv requests are sequential and spaced by at least three seconds per process.
 let queue = Promise.resolve();
-export async function resolveReference(reference: NonNullable<ConceptPlan["reference"]>, signal?: AbortSignal, fetcher: typeof fetch = fetch): Promise<{ title: string; url: string }> {
+export async function resolveReference(reference: NonNullable<ConceptPlan["reference"]>, signal?: AbortSignal, fetcher: typeof fetch = fetch): Promise<{ title: string; url: string; authors?: string[]; year?: number }> {
   const previous = queue;
   let release!: () => void;
   queue = new Promise<void>(resolve => { release = resolve; });
@@ -43,7 +43,10 @@ export async function resolveReference(reference: NonNullable<ConceptPlan["refer
       if (!id || !/^(?:\d{4}\.\d{4,5}|[a-z-]+(?:\.[A-Z]{2})?\/\d{7})(?:v\d+)?$/.test(id) || titleKey(title) !== titleKey(reference.title)) return [];
       // Preserve the cited version when the reference provides one.
       if (explicit?.match(/v\d+$/) && explicit !== id) return [];
-      return [{ title, url: `https://arxiv.org/abs/${id}` }];
+      const authors = [...match[1]!.matchAll(/<author\b[^>]*>([\s\S]*?)<\/author>/g)]
+        .map(author => unescapeXML(author[1]!.match(/<name\b[^>]*>([\s\S]*?)<\/name>/)?.[1] ?? "").replace(/\s+/g, " ").trim()).filter(Boolean);
+      const published = match[1]!.match(/<published>\s*(\d{4})-/)?.[1];
+      return [{ title, url: `https://arxiv.org/abs/${id}`, ...(authors.length ? { authors } : {}), ...(published ? { year: Number(published) } : {}) }];
     });
     if (matches.length !== 1) throw new Error("Reference title did not resolve to exactly one arXiv paper");
     return matches[0]!;

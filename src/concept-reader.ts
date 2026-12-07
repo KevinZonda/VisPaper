@@ -78,7 +78,13 @@ export function mountConcepts(container: HTMLElement, report: Report, actions: C
     else if (target.dataset.explainConcept) {
       const id = target.dataset.explainConcept, concept = concepts.find(concept => concept.id === id)!;
       const previous = states.get(id);
-      if (previous?.text) { dialog.close(); void actions.openRelated?.(previous.text, concept.term); return; }
+      if (previous?.text) {
+        // Navigation captures the reading position before disposing this dialog.
+        void actions.openRelated?.(previous.text, concept.term).then(opened => {
+          if (!opened) { previous.message = zh ? "打开失败，请重试。" : "Could not open the explanation. Please retry."; update(id); }
+        }).catch(error => { previous.message = String(error); update(id); });
+        return;
+      }
       if (previous?.running || !actions.explain || !actions.canGenerate?.()) return;
       const cancel = new AbortController(), state = { running: true, message: zh ? "正在提交原论文解读任务…" : "Submitting original-paper task…", cancel, text: undefined as string | undefined };
       states.set(id, state); update(id);

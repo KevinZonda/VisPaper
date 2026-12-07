@@ -81,13 +81,13 @@ try {
   await waitFor('return document.querySelector("[data-explain-concept=windowed-retrieval]").textContent.includes("打开原论文解读");', "child ready");
   assert.equal(await evaluate("return document.querySelector('#reader-root h1').textContent;"), parent.narrative.title, "Task completion preserves the current reading");
   parentScroll = await evaluate("return scrollY;");
+  const parentMethodTop = await evaluate('return document.querySelector("#method").getBoundingClientRect().top;');
   await click("打开原论文解读");
   await waitFor(`return document.querySelector("#reader-root h1")?.textContent===${JSON.stringify(child.narrative.title)};`, "child navigation");
   assert.ok(await evaluate('return document.querySelector(".reading-context").textContent.includes("窗口检索");'));
   await click("← 返回上篇论文");
   await waitFor(`return document.querySelector("#reader-root h1")?.textContent===${JSON.stringify(parent.narrative.title)};`, "parent navigation");
-  console.log(JSON.stringify({positionExpected:parentScroll,positionActual:await evaluate("return scrollY;"),title:await evaluate("return document.querySelector(\"#reader-root h1\").textContent;")}));
-  await waitFor(`return Math.abs(scrollY-${parentScroll})<10;`, "reading position restored");
+  await waitFor(`return Math.abs(document.querySelector("#method").getBoundingClientRect().top-${parentMethodTop})<10;`, "reading position restored");
   await click("窗口方法"); await click("解读原论文");
   await waitFor('return document.querySelector("[data-explain-concept=windowed-retrieval]").textContent.includes("打开原论文解读");', "cached child ready");
   assert.equal(executions, 2, "Completed child is reused; cancelled run is not cached");

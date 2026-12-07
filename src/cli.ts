@@ -192,6 +192,8 @@ async function main(): Promise<void> {
         minutes: number(flags.minutes, config.reader.minutes, 3, 60) } },
       output: resolve(flags.out ?? "output/bridge"),
       port: number(flags.port, 0, 0, 65535), viewer: flags.viewer, report, generate,
+      cacheIdentity: JSON.stringify({ excerpts: options(pipeline.excerpts), analysis: options(pipeline.analysis),
+        narrative: options(pipeline.narrative), review: pipeline.review === null ? null : options(pipeline.review, false) }),
       execute: async (task) => {
         const prepared = await prepareInput(task.input, task.output, task.signal);
         await explainPaper({ ...task, input: prepared.file, sourceUrl: prepared.url,
