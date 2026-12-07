@@ -8,7 +8,7 @@ const input = resolve(process.argv[2] ?? "output/gpo-overview"), output = resolv
 const report = JSON.parse(await readFile(join(input, "report.json"), "utf8"));
 assert.equal(report.source.title, "GPO: Learning from Critical Steps to Improve LLM Reasoning");
 const excerpt = (id, page, start, end) => {
-  const text = report.source.pages.find(item => item.number === page).text;
+  const text = report.source.pages.find(item => item.number === page).text.replace(/\s+/g, " ");
   const a = text.indexOf(start), b = text.indexOf(end, a);
   assert.ok(a >= 0 && b >= a, `Find source passage ${id}`);
   const quote = text.slice(a, b + end.length).replace(/\s+/g, " ");

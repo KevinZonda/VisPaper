@@ -7,7 +7,7 @@ import { anthropicMessagesApi } from "@earendil-works/pi-ai/api/anthropic-messag
 import type { PiProfile } from "./config.js";
 import type { AIProvider, CompletionRequest, CompletionResult } from "./providers.js";
 import { codexSchema, parseJSON } from "./providers.js";
-import { decodeStructuredOutput } from "./structured-output.js";
+import { decodeStructuredOutput, toolRuntimeSchema } from "./structured-output.js";
 import { redact } from "./process.js";
 import { readFile, stat } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -85,21 +85,22 @@ export class PiProvider implements AIProvider {
     const pendingEvents: Promise<unknown>[] = [];
     const tools: AgentTool[] = (request.tools ?? []).map(tool => ({
       name: tool.name, label: tool.name, description: tool.description,
-      parameters: codexSchema(tool.parameters) as Record<string, unknown>, executionMode: "sequential",
+      parameters: toolRuntimeSchema(tool.parameters) as Record<string, unknown>, executionMode: "sequential",
+      prepareArguments: args => decodeStructuredOutput(args, tool.parameters) as Record<string, unknown>,
       execute: async (_id, args, toolSignal) => {
-        const result = await tool.execute(decodeStructuredOutput(args, tool.parameters), toolSignal);
+        const result = await tool.execute(args, toolSignal);
         return { content: [{ type: "text", text: JSON.stringify(result.data) },
           ...(result.image && model.input.includes("image") ? [{ type: "image" as const, ...result.image }] : [])], details: {} };
       },
     }));
     if (request.schema) tools.push({
-      name: "submit_result", label: "Submit result", parameters: codexSchema(request.schema) as Record<string, unknown>,
+      name: "submit_result", label: "Submit result", parameters: toolRuntimeSchema(request.schema) as Record<string, unknown>,
       description: "Validate and submit the complete final result. Returns exact errors if rejected, so correct and submit again. A valid submission ends this stage immediately; no separate validate_candidate call is necessary.",
       executionMode: "sequential",
+      prepareArguments: args => decodeStructuredOutput(args, request.schema!) as Record<string, unknown>,
       execute: async (_id, args) => {
         if (submitted !== undefined) throw new Error("A result was already submitted");
-        const value = decodeStructuredOutput(args, request.schema!);
-        const candidate = request.acceptCandidate?.(value) ?? { value, errors: [] };
+        const candidate = request.acceptCandidate?.(args) ?? { value: args, errors: [] };
         if (candidate.errors.length) return { content: [{ type: "text", text: JSON.stringify({ valid: false, errors: candidate.errors.slice(0, 30) }) }], details: {}, isError: true };
         submitted = JSON.stringify(candidate.value);
         return { content: [{ type: "text", text: "Result submitted for independent validation." }], details: {}, terminate: true };
@@ -110,7 +111,9 @@ export class PiProvider implements AIProvider {
       toolExecution: "sequential",
       streamFn: (selected, context, options) => {
         cacheReadReported = false;
-        return models.streamSimple(selected, context, { ...options, apiKey,
+        const wireContext = { ...context, messages: context.messages.map(message => message.role === "system" && message.toolsAdded
+          ? { ...message, toolsAdded: message.toolsAdded.map(tool => ({ ...tool, parameters: codexSchema(tool.parameters) as typeof tool.parameters })) } : message) };
+        return models.streamSimple(selected, wireContext, { ...options, apiKey,
           maxTokens: Math.min(this.options.maxOutputTokens, selected.maxTokens, request.run?.remainingTokens ?? this.options.maxOutputTokens),
           onProviderStreamEvent: data => { cacheReadReported ||= hasReportedCacheRead(data); },
           maxRetryDelayMs: 1000 });

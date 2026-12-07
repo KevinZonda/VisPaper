@@ -39,30 +39,37 @@ function matches(value: unknown, raw: unknown, root: Schema): boolean {
 }
 
 /** OpenAI strict output requires closed objects and every property in required. */
-export function strictOutputSchema(value: unknown): unknown {
+function convertSchema(value: unknown, requireAll: boolean): unknown {
   if (!object(value)) return value;
   const converted: Schema = { ...value };
   delete converted.$schema;
   for (const key of ["$defs", "definitions", "patternProperties"])
-    if (object(value[key])) converted[key] = Object.fromEntries(Object.entries(value[key]).map(([name, child]) => [name, strictOutputSchema(child)]));
+    if (object(value[key])) converted[key] = Object.fromEntries(Object.entries(value[key]).map(([name, child]) => [name, convertSchema(child, requireAll)]));
   for (const key of ["items", "additionalProperties", "not", "if", "then", "else"])
-    if (object(value[key])) converted[key] = strictOutputSchema(value[key]);
+    if (object(value[key])) converted[key] = convertSchema(value[key], requireAll);
   for (const key of ["allOf", "anyOf", "oneOf", "prefixItems"])
     if (Array.isArray(value[key])) {
-      converted[key === "oneOf" ? "anyOf" : key] = value[key].map(strictOutputSchema);
+      converted[key === "oneOf" ? "anyOf" : key] = value[key].map(child => convertSchema(child, requireAll));
       if (key === "oneOf") delete converted.oneOf;
     }
   if (object(value.properties)) {
     const required = new Set(Array.isArray(value.required) ? value.required : []);
     converted.properties = Object.fromEntries(Object.entries(value.properties).map(([key, child]) => {
-      const schema = strictOutputSchema(child);
-      return [key, required.has(key) ? schema : { anyOf: [schema, { type: "null" }] }];
+      const schema = convertSchema(child, requireAll);
+      const nullable = object(schema) && (schema.type === "null" || (Array.isArray(schema.type) && schema.type.includes("null"))
+        || (Array.isArray(schema.anyOf) && schema.anyOf.some(branch => object(branch) && branch.type === "null")));
+      return [key, !requireAll || required.has(key) || nullable ? schema : { anyOf: [schema, { type: "null" }] }];
     }));
-    converted.required = Object.keys(value.properties);
+    converted.required = requireAll ? Object.keys(value.properties) : [...required];
     converted.additionalProperties = false;
   }
   return converted;
 }
+
+export const strictOutputSchema = (value: unknown): unknown => convertSchema(value, true);
+
+/** Host tools validate the original required fields after wire placeholders are decoded. */
+export const toolRuntimeSchema = (value: unknown): unknown => convertSchema(value, false);
 
 /** Undo only nullable placeholders introduced for omitted optional properties. */
 export function decodeStructuredOutput(value: unknown, schema: Schema): unknown {

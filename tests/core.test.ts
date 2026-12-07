@@ -96,8 +96,8 @@ test("Codex transport converts nested discriminated unions to supported anyOf", 
     properties: {
       visual: {
         oneOf: [
-          { properties: { kind: { const: "flow" } } },
-          { properties: { kind: { const: "none" } } },
+          { properties: { kind: { const: "flow" } }, required: ["kind"] },
+          { properties: { kind: { const: "none" } }, required: ["kind"] },
         ],
       },
     },
