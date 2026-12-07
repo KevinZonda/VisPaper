@@ -2,7 +2,7 @@
 
 VisPaper 的默认真实论文示例。
 
-- 原论文：*The Override Gap: A Magnitude Account of Knowledge Conflict Failure in Hypernetwork-Based Instant LLM Adaptation*。
+- 原论文：_The Override Gap: A Magnitude Account of Knowledge Conflict Failure in Hypernetwork-Based Instant LLM Adaptation_。
 - 作者：Shuaizhi Cheng、Xiang Shi、Zhiwei Zhang、Mingwei Li。
 - 固定版本：[arXiv:2604.23750v3](https://arxiv.org/abs/2604.23750v3)，2026-11-22。
 - 原始 PDF：[2604.23750v3.pdf](../2604.23750v3.pdf)。

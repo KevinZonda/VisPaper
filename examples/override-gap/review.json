@@ -1,0 +1,42 @@
+{
+  "summary": "首稿经mcode审查，无严重错误；5条建议已逐项对照原文修订。修订稿通过引文、引用与数值校验。二次模型审查180秒超时，未获得新的模型结论。",
+  "issues": [],
+  "revisionStatus": "source-checked; automated-re-review-timed-out",
+  "originalReview": {
+    "summary": "未发现 error。数值核对全部通过：Table 1 的 C-Deep(69) 列为基线 46.4、普通 SLB 60.9、Always-strong 71.0、CA 71.0，A(245) 列为 Always-strong 98.0、CA 98.4；KID-Bench 的 486/245/47/194 题数与 SQuAD 200 题、69.96/69.57/64.15 F1、2.73/1.34/1.79 倍延迟、65.3%/16.3% 先验四分位均与摘录一致。普通 SLB（k=25%、Gemma/Mistral β=1.75、Qwen β=3）与 CA 强分支（约前 1/3 层、Gemma/Mistral β=2、Qwen β=3、探针 20 token、不确定措辞→β=1）区分正确；71.0% 归给更强路径而非路由、CA 与 Always-strong 冲突准确率相同、Gemma 新知识 +1 题的归因也正确；式(4)被限定在同一位置两个候选 token 且明确不等于完整答案准确率；等增量对照只说“全局放大有竞争力、区间包含 0”，未夸大成 SLB 领先。反事实例子已标为教学性说明。下列 warning 属于遗漏不利结果或超出所给摘录的表述，不改变已写内容的正确性。",
+    "issues": [
+      {
+        "severity": "warning",
+        "sectionId": "results",
+        "message": "CA 与 Always-strong 的比较只写了 Gemma 新知识召回 +1 题（98.0%→98.4%）和三个骨干冲突准确率相同，遗漏 e13 中“CA misses two Mistral answers, and leaves Qwen unchanged”。这使路由收益看起来只有正向结果；建议补一句 Mistral 上 CA 少保留两道新知识答案、Qwen 不变，使延迟与召回的权衡判断完整。"
+      },
+      {
+        "severity": "warning",
+        "sectionId": "results",
+        "message": "Table 1 的 B(47) 列显示强分支带来保留代价：基线与普通 SLB 均为 87.2，Always-strong 与 CA 均为 83.0。文中只讨论 SQuAD F1 的保留权衡，未提这一列；建议在结果或保留能力处补上，说明强放大对混合知识题的影响。"
+      },
+      {
+        "severity": "warning",
+        "sectionId": "results",
+        "message": "“SLB 优于随机选层和打乱更新方向”对随机选层说得比摘录更宽：e12 只给出 Gemma +5.88 pp 和 Qwen +20.21–21.44 pp，未给 Mistral 的随机选层数值（“every backbone”只针对打乱方向）。建议限定为“Gemma 与 Qwen 上 SLB 高于随机选层，打乱方向则在所有骨干上都更差”。"
+      },
+      {
+        "severity": "warning",
+        "sectionId": "prior",
+        "message": "“RAG 则把可信文档保留在上下文中”的“可信”不在摘录内：e3 只说 RAG “keeps the document in context”，e18 谈的是部署时需要来源验证与信任策略，并未把文档可信性作为 RAG 的固有属性。建议改为“把文档保留在上下文中”。"
+      },
+      {
+        "severity": "warning",
+        "sectionId": "method",
+        "message": "“SLB（Selective Layer Boosting）”“CA（Conflict-Aware Internalization）”的全称展开以及“override gap”作为术语，在所给摘录中均未出现（摘录只出现缩写 SLB、CA 和“override condition”）。这些展开无法用摘录核对，建议标为待核对或去掉全称，只保留缩写。"
+      }
+    ]
+  },
+  "sourceCheckedResolutions": [
+    "按第8页补入CA在Mistral少答对两道新知识题、Qwen不变。",
+    "按第5页Table 1补入混合知识准确率87.2%与83.0%。",
+    "按第8页限定随机选层比较为Gemma和Qwen，打乱方向比较为全部骨干。",
+    "去掉未由所引段落支持的RAG文档可信修饰。",
+    "补入第4页方法全称和第2页override gap的原文证据。"
+  ]
+}

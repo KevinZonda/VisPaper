@@ -162,13 +162,19 @@ for (const section of report.narrative.sections) {
       });
       await view.runAsync();
     };
+    const showError = (error: unknown): void => {
+      root.textContent = `Chart unavailable; values are in the table. ${String(error)}`;
+    };
+    // Render immediately: background tabs may defer ResizeObserver callbacks.
+    void draw().catch(showError);
     let timer: ReturnType<typeof setTimeout>;
+    let width = root.clientWidth;
     const observer = new ResizeObserver(() => {
+      if (root.clientWidth === width) return;
+      width = root.clientWidth;
       clearTimeout(timer);
       timer = setTimeout(() => {
-        draw().catch((error) => {
-          root.textContent = `Chart unavailable; values are in the table. ${String(error)}`;
-        });
+        void draw().catch(showError);
       }, 100);
     });
     observer.observe(root);

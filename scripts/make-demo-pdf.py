@@ -4,7 +4,7 @@ import re
 import pymupdf
 
 root = Path(__file__).resolve().parent.parent
-source = (root / 'examples/teaching-paper.md').read_text()
+source = (root / 'tests/fixtures/teaching-paper.md').read_text()
 doc = pymupdf.open()
 for i, text in enumerate(re.split(r'\n<!--\s*page\s*-->\n', source), 1):
     page = doc.new_page(width=595, height=842)
@@ -15,4 +15,4 @@ for i, text in enumerate(re.split(r'\n<!--\s*page\s*-->\n', source), 1):
         raise RuntimeError(f'Teaching page {i} overflowed by {-remaining} points')
     page.insert_text((48, 810), f'Teaching example - all measurements are fictional | Page {i}', fontsize=9, color=(.4, .45, .4))
 doc.set_metadata({'title': 'Windowed Evidence Retrieval: A Teaching Example', 'author': 'VisPaper teaching fixture'})
-doc.save(root / 'examples/teaching-paper.pdf')
+doc.save(root / 'tests/fixtures/teaching-paper.pdf')

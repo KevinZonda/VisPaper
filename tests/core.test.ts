@@ -213,7 +213,7 @@ test("structured output repairs once and reuses only validated cache", async () 
 });
 test("PDF extraction preserves all pages, text and page images", async () => {
   const source = await extractSource(
-    resolve("examples/teaching-paper.pdf"),
+    resolve("tests/fixtures/teaching-paper.pdf"),
     join(root, "pdf"),
   );
   assert.equal(source.pages.length, 4);
@@ -253,7 +253,7 @@ test("whole pipeline exports a checked report and resumes without model calls", 
     },
   };
   const options = {
-    input: resolve("examples/teaching-paper.md"),
+    input: resolve("tests/fixtures/teaching-paper.md"),
     output: join(root, "pipeline"),
     provider,
     reader: report.reader,
@@ -312,7 +312,7 @@ test("serious model review errors stop export and persist failure state", async 
   const output = join(root, "review-failure");
   await assert.rejects(
     explainPaper({
-      input: resolve("examples/teaching-paper.md"),
+      input: resolve("tests/fixtures/teaching-paper.md"),
       output,
       provider,
       reviewer,

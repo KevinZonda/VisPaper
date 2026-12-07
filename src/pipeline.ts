@@ -223,7 +223,10 @@ export async function explainPaper(options: PipelineOptions): Promise<Report> {
           provider: options.provider,
           schema: excerptSchema,
           prompt: `Extract 6-10 short, representative VERBATIM passages from this paper chunk. Cover its problem, prior work, method, experimental numbers WITH method/metric labels, and limitations when present. Prefer short continuous passages of 1-3 sentences. Keep exact wording and source punctuation; preserve hyphens in line-broken words. Never join material from different pages, separated paragraphs, or nonconsecutive table rows into one quote. Omit reference-list entries. Page numbers are explicitly marked.\n${part}`,
-          prepare: value => ({ ...value, excerpts: groundQuotes(value.excerpts, source.pages) }),
+          prepare: (value) => ({
+            ...value,
+            excerpts: groundQuotes(value.excerpts, source.pages),
+          }),
           validate: (value) =>
             value.excerpts.flatMap((e) =>
               source.pages.some(
@@ -254,7 +257,10 @@ export async function explainPaper(options: PipelineOptions): Promise<Report> {
       name: "analysis",
       provider: options.provider,
       schema: analysisSchema,
-      prepare: value => ({ ...value, evidence: groundQuotes(value.evidence, source.pages) }),
+      prepare: (value) => ({
+        ...value,
+        evidence: groundQuotes(value.evidence, source.pages),
+      }),
       prompt: `Analyze this paper for a reader with this background: ${JSON.stringify(options.reader.audience)}. Write explanations in ${language}; evidence quotes MUST remain in the source language. Identify prerequisites and 8-18 atomic claims covering background, problem, prior, method, result, limitation. Give evidence unique e1,e2,... IDs and claims c1,c2,... IDs. Each evidence quote MUST be an EXACT continuous extract on its stated page; no ellipses or stitched passages. Prefer short quotes. For numeric comparisons quote both the method/metric label and value, with units and comparison conditions. Do not infer broad superiority. If limitations are unstated, mark a conservative evidence-grounded interpretation.\nSOURCE:\n${context}`,
       validate: (a) => validateAnalysis(a, source),
     });

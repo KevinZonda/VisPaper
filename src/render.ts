@@ -21,7 +21,8 @@ const e = escapeHTML;
 function sourceAttribution(report: Report): string {
   const source = report.source.attribution;
   if (!source) return "";
-  if (![source.url, source.licenseUrl].every(url => /^https?:\/\//.test(url))) throw new Error("Attribution links must use HTTP(S)");
+  if (![source.url, source.licenseUrl].every((url) => /^https?:\/\//.test(url)))
+    throw new Error("Attribution links must use HTTP(S)");
   return `<div class="source-attribution"><p>${e(source.authors.join(" · "))}</p><p><a href="${e(source.url)}" target="_blank" rel="noopener noreferrer">arXiv · ${e(source.version)} ↗</a><span> · </span><a href="${e(source.licenseUrl)}" target="_blank" rel="noopener noreferrer">${e(source.license)}</a></p><p>${e(source.adaptationNotice)}</p></div>`;
 }
 const dictionary = {

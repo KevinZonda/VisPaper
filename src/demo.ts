@@ -10,7 +10,7 @@ import { renderReport } from "./render.js";
 export async function createDemo(output: string): Promise<Report> {
   await mkdir(output, { recursive: true });
   const source = await extractSource(
-    fileURLToPath(new URL("../examples/teaching-paper.md", import.meta.url)),
+    fileURLToPath(new URL("../tests/fixtures/teaching-paper.md", import.meta.url)),
     output,
   );
   const analysis = analysisSchema.parse({

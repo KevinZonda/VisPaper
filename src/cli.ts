@@ -116,10 +116,14 @@ async function main(): Promise<void> {
     return;
   }
   if (command === "demo") {
-    const output = resolve(flags.out ?? (flags.teaching ? "output/teaching-demo" : "output/demo"));
+    const output = resolve(
+      flags.out ?? (flags.teaching ? "output/teaching-demo" : "output/demo"),
+    );
     if (flags.teaching) await createDemo(output);
     else await createPaperExample(output);
-    console.log(`${flags.teaching ? "Teaching fixture" : "The Override Gap · arXiv:2604.23750v3"}: ${join(output, "index.html")}`);
+    console.log(
+      `${flags.teaching ? "Teaching fixture" : "The Override Gap · arXiv:2604.23750v3"}: ${join(output, "index.html")}`,
+    );
     return;
   }
   if (command === "serve") {

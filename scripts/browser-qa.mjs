@@ -88,7 +88,7 @@ try {
   assert.equal(mobileState.overflow, false);
   await call("screenshot", { path: resolve(output, "mobile.png") });
   await evaluate(
-    'document.querySelector("#results").scrollIntoView({behavior:"instant"}); return true;',
+    'document.querySelector(".visual-chart").scrollIntoView({behavior:"instant"}); return true;',
   );
   await call("snapshot");
   await call("screenshot", { path: resolve(output, "mobile-chart.png") });

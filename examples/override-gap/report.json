@@ -1,0 +1,758 @@
+{
+  "version": 1,
+  "generatedAt": "2026-12-07T01:09:53.315Z",
+  "provider": "VisPaper source-checked revision · initial mcode review preserved",
+  "source": {
+    "version": 1,
+    "title": "The Override Gap: A Magnitude Account of Knowledge Conflict Failure in Hypernetwork-Based Instant LLM Adaptation",
+    "fileName": "2604.23750v3.pdf",
+    "kind": "pdf",
+    "sha256": "9754756cd1ca1f57a4d185176022ec0040703d69d37c026f5b697ab278ed9ac2",
+    "pages": [
+      {
+        "number": 1,
+        "text": "            The Override Gap: A Magnitude Account of\n                    Knowledge Conflict Failure\n              in Hypernetwork-Based Instant LLM Adaptation\n\n\n\n\n                              Shuaizhi Cheng1,2   Xiang Shi2   Zhiwei Zhang2,3  Mingwei Li2\n                                1Harbin Institute of Technology  2KigLand Machine Learning Lab\n                       3CEREA, ENPC, EDF R&D, Institut Polytechnique de Paris, Île-de-France\n                                         szcheng@stu.hit.edu.cn  kevin@kig.land\n                                          zhiwei.zhang@enpc.fr  remi@kig.land2026\nNov                                           Abstract\n22                     Hypernetwork-based methods such as Doc-to-LoRA internalize a document into\n                         an LLM’s weights in a single forward pass, but struggle when the document con-\n                                 tradicts pretraining knowledge. We study this override gap through the compe-\n                                  tition between the pretrained answer margin and the shift induced by the gener-\n                             ated adapter. On 194 Gemma conflicts, baseline accuracy falls from 65.3% in the\n                            weakest-prior quartile to 16.3% in the strongest. We introduce two training-free\n                          methods: Selective Layer Boosting (SLB), which scales the adapter at its highest-[cs.LG]                           activity layers, and Conflict-Aware Internalization (CA), which chooses between\n                            standard and stronger adaptation using a short base-model probe. Strong boosting\n                                raises Gemma deep-conflict accuracy from 46.4% to 71.0%, with conflict gains\n                              also observed on Mistral-7B and Qwen-4B. Matched-norm controls show that\n                           both update magnitude and allocation matter: SLB benefits from the generated\n                              layer and direction structure, while global scaling is competitive at the same incre-\n                        ment budget. CA offers a workload-dependent recall–latency tradeoff, reaching\n                       98.4% novel recall on Gemma while retaining the strong path’s conflict accuracy.\n                       KID-Bench provides 486 questions spanning novel recall, mixed knowledge, and\n                             prior-graded conflicts, with answer-level semantic evaluation.\n\n\n              1  Introduction\n\n\n                  Hypernetwork-based instant knowledge internalization generates a small LoRA adapter from a doc-\n                 ument in one forward pass, incorporating document knowledge into model parameters withoutarXiv:2604.23750v3\n                  deployment-time gradient updates [3, 21]. It sits between retrieval-augmented generation [17, 14],\n                 which keeps the document in context, and gradient fine-tuning [12], which takes minutes to hours.\n                    Existing evaluations mostly test recall of stated facts, but rarely examine whether the model follows\n                     the document when it contradicts knowledge the model already holds, e.g., changed regulations,\n                   product updates, or primary-source corrections [35, 34].\n\n                To evaluate whether models follow documents that contradict pretrained knowledge, we introduce\n                 KID-Bench1, covering novel recall, mixed knowledge, and conflicts of varying prior strength. We\n                      find a substantial override gap: the Gemma baseline succeeds on 57.8% of light conflicts, 50.8%\n                    of medium conflicts, and 46.4% of deep conflicts. A magnitude account connects this failure to\n                     the relative strength of document and pretrained answer signals. The generated adapter changes the\n                     relevant answer margin, but its strength is not explicitly calibrated to the prior being contradicted.\n\n                       1Code and data: https://github.com/KigML/OverrideGap.\n\n\n\n                        40th Conference on Neural Information Processing Systems (NeurIPS 2026).",
+        "image": "assets/page-1.jpg"
+      },
+      {
+        "number": 2,
+        "text": "                             Overview of The Override Gap\n\n                                        Generated adapters can under-shoot the strength needed to override pretrained answers; amplification changes this competition.\n\n   1   Instant Knowledge         2  Override Competition        3  Training-Free Methods      4 KID-Bench Evaluation\n          Internalization\n                                                                    Override succeeds if                  Selective Layer Boosting (SLB)\n\n     The           capital                                                 >                              Layer\n     of      France            has                   ❄                                                                                                                                                         activity scores:         📘  A. Novel(245 questions)knowledge                                                                                                                        Layers\n    been             officially                      Hyper-              Frozen                    Network   moved            to          Lyon\n                                                 Conflict Difficulty                                LLM     as         of          2025.\n                               LoRA                         Adapter margin               Pretrained margin\n    Document                      Adapters                                                                        Boost selected layers            Selected layers\n\n                                                            Light\n                                                       Weak                                               ✓                                       🧩  B. Mixed(47 questions)knowledge\n                                                                                   Prior\n                                Pretrained strong prior memory                                                                                                       SLB setting:                                                                                     Margin Magnitude\n                     “Paris”\n\n   Q: Name             France’s\n                                                                                Conflict-Aware                                                                                                         Internalization           capital.\n                                             Medium                                                                                                                                   C. Conflict                                                                                                                             1) Probe                                                                                                              base                                                                                                                  model with                                                                                                                                               question                           Adapter signal                                        from document                                                                Moderate                                                              ~                                                                                                                                                                                           questions)                                                                                                       (CA)   ⚔         (194\n                                                                                   Prior                   “Lyon”\n                                                                                                                     Q: Name                                                                                                                                           France’s                                                                                     Margin Magnitude                                                               ❄\n                                                                                                                                                                  capital.                  Frozen LLM\n\n\n                                                                                                                                   2a) If answer is uncertain     2b) If answer is confident\n                                                Deep                                                                                                                                     Light         Medium          Deep\n                                                                      Strong                 ✕             Weak path                 Strong path                      (64q)             (61q)              (69q)\n   ✕      Baseline Answer: Paris                             Prior             Margin Magnitude               → Apply standard      → Apply stronger\n                                                                                                                                     adapter                 SLB\n\n                                                                 The                                                                            two margins                                                                                        compete;\n              Document                            information                                 can be                                                                                 the                                                                                 adapter                                                                                                                    shift                                                                                                     varies                                                                                                           with                                Strong path:         📊       Measuresand overriderecall, integration,ability.                 useful at insufficient                                       strength.                                                                                the                                                                       document                                                                              and                                                                                                     question.\n\n\n 💡                                                 Amplification strengthens the document signal.\n                                       Layer allocation and query routing set the recall and conflict tradeoff.\n\n\nFigure 1: Overview of the override gap. A generated adapter changes the competition between\ndocument and pretrained answers. SLB amplifies high-activity layers; CA selects the adaptation\nstrength using a base-model probe. The margin bars illustrate the competition schematically.\n\n\n\nWhen the adapter carries a useful directional signal, amplification can make the document answer\npreferred and narrow the override gap.\n\nThis paper advances three contributions.   (i) We formalize the pairwise override condition as\n∆lora > ∆prior and study its relationship to measured prior strength and scaling interventions. (ii) We\nintroduce Selective Layer Boosting (SLB) and Conflict-Aware Internalization (CA), then separate\ntheir contributions through matched-norm layer and direction controls, alongside an always-strong\nrouting baseline.  Strong boosting raises Gemma deep-conflict accuracy from 46.4% to 71.0%;\nCA provides an optional recall–latency tradeoff.  (iii) We introduce KID-Bench, a 486-question\nbenchmark for novel recall, mixed knowledge, and prior-graded conflicts. Semantic scoring and\ndocument-paired comparisons connect the benchmark’s measurements to the behavior each ques-\ntion asks for.\n\n\n2  Background\n\n\nDocument-based adaptation incorporates new information into a model’s parameters. Transformer\nfeed-forward networks [31] can act as key-value memories for factual associations [10, 6, 22, 9, 7],\nmaking them a natural target for factual updates. LoRA [12] provides a parameter-efficient form\nof these updates by factorizing a weight update as Wf = W + (α/r)BA with A ∈Rr×d′ and\nB ∈Rd×r, where r is the adapter rank, α is the scaling factor, and d′, d are the input and output\ndimensions. The pretrained W is frozen; only A, B are trained.\n\nInstant knowledge internalization generates these low-rank factors directly from a document using\na hypernetwork [11], a network that outputs the parameters of another network. Given a document\nd, the hypernetwork Hθ produces per-layer adapters {Al, Bl}Ll=1 = Hθ(d) in a single forward pass.\nDoc-to-LoRA [3] implements Hθ as a Perceiver-style cross-attention module [15] that outputs rank-\n8 adapters for the feed-forward down-projection layers. SHINE [21] reuses the backbone LLM as\nits own encoder. The hypernetwork is trained to reconstruct document content.\n\n\n3  Related Work\n\n\nUpdating a pretrained model with new information  is a central goal of knowledge editing.\nROME [22], MEMIT [23], MEND [24], SERAC [25], and Transformer-Patcher [13] pursue targeted\n\n\n                                       2",
+        "image": "assets/page-2.jpg"
+      },
+      {
+        "number": 3,
+        "text": "factual changes through parameter updates or additional response mechanisms, with possible effects\non related facts [5]. When the information is supplied as a document rather than an explicit factual\nedit, the task becomes incorporating its contents into the model. Instant knowledge internalization\naddresses this setting through generated adapters, as in Doc-to-LoRA [3] and SHINE [21]. Related\nuses of LoRA include task adaptation from language descriptions in Text-to-LoRA [2], visual capa-\nbility learning in Vision as LoRA [32], and hypernetwork-based adapter merging for subject–style\nimage generation in LoRA.rar [29]. For document internalization, recalling content is only part of\nthe task: when a document contradicts pretrained knowledge, the model must also favor its answer\nover the existing one.\n\nThis competition is studied in work on knowledge conflicts, including ConflictBank [30], adaptive-\nversus-stubborn model behavior [34], and broader surveys [35]. For generated adapters, it raises\na specific question: if an adapter supports the document answer but fails to override the pretrained\nanswer, can increasing its update magnitude help? Addressing this question requires controlling how\nstrongly the adapter is applied. Related mechanisms appear in modulation and gating: FiLM [26]\nmodulates features, while adaptive LoRA methods [33, 1, 36, 20, 18] explore different ways to\ncontrol adaptation. Our work examines whether training-free, post-hoc control of adapter update\nmagnitude can improve conflict resolution in hypernetwork-based instant knowledge internalization.\n\n\n4 A Magnitude Account of Conflict Failure\n\n\nAn adapter can shift the model’s preference toward the document answer without making it preferred\nover the pretrained answer. To characterize this distinction, we compare the pretrained answer\nmargin with the change induced by the adapter.\n\n\n4.1  The Override Competition\n\nFor a question x, consider two competing answer tokens at the same answer position: ydoc corre-\nsponding to the document answer and ypre corresponding to the pretrained answer. Let ℓpre(y; x)\ndenote the base model’s logit for token y at this position. We define the pretrained margin as\n\n                                  ∆prior := ℓpre(ypre; x) −ℓpre(ydoc; x).                             (1)\n\nA positive margin indicates a preference for the pretrained answer; larger positive values indicate a\nstronger preference. Applying the LoRA adapter adds (α/r)BlAlhinl  to the output of the adapted\ndown-projection at layer l, where Al and Bl are the LoRA factors at layer l, hinl  is the projection’s\ninput vector, r is the adapter rank, and α is the LoRA scaling hyperparameter.\n\nLet δℓ(y) denote the change in the logit for token y after applying the adapter. This change includes\neffects propagated through subsequent layers. For simplicity, we omit the dependence on x. The\nadapter’s net contribution is\n                                     ∆lora := δℓ(ydoc) −δℓ(ypre).                                 (2)\nThe adapted model prefers the document token exactly when\n                              ℓpre(ydoc) + δℓ(ydoc) > ℓpre(ypre) + δℓ(ypre),                         (3)\n\nwhich gives the override condition\n                                            ∆lora > ∆prior .                                        (4)\n\nFor 0 < ∆lora ≤∆prior, the adapter shifts the model’s preference toward the document answer but\ndoes not make it preferred over the pretrained answer. Amplification aims to address this limitation.\nScaling Al by β scales that layer’s weight update exactly; the resulting logit response is locally\napproximated by a first-order expansion and can become nonlinear across layers. For multi-token\nanswers, Eq. (4) describes the preference between two tokens at a given answer position, while\nfree-generation accuracy evaluates the correctness of the full answer.\n\n\n4.2  Adapter Strength and Empirical Predictions\n\nThe hypernetwork’s document reconstruction objective does not explicitly condition its output on\nthe pretrained margin of a future query. The generated adapter strength can therefore vary inde-\npendently of the prior it must overcome. Training frequency motivates one possible source of prior\n\n\n                                       3",
+        "image": "assets/page-3.jpg"
+      },
+      {
+        "number": 4,
+        "text": "strength [7]; we measure the model’s answer probabilities directly. This account motivates four\nempirical predictions:\n\nPrior strength: Conflict failure should be associated with stronger pretrained answer preferences.\n\nUpdate magnitude: Increasing adapter magnitude should improve override where the generated\ndirection is useful, with eventual saturation or interference.\n\nLayer and direction allocation: At a fixed update budget, the allocation of amplification across\nlayers and directions should affect conflict resolution and retention.\n\nQuery routing: Routing can preserve recall when a weak branch answers correctly and a strong\nbranch disrupts that answer; the benefit depends on identifying these cases.\n\nWe examine these predictions through per-question priors, scaling sweeps, matched-norm controls,\nand paired weak/strong outputs.\n\n\n5  Methods\n\n\nThe magnitude account leads to two complementary choices: where to amplify an update and when\nto apply it more strongly. SLB uses layer activity for the first choice, adding layer ranking and\nmatrix scaling; CA uses a short base-model probe for the second.\n\n\n5.1  Selective Layer Boosting (SLB)\n\nSLB scales the generated adapter at layers selected by the activity score sl = ∥Al∥F ∥Bl∥F . Let k\ndenote the selected layer fraction and L the number of adapted layers. We select the ⌊kL⌋layers\nwith the highest activity scores, denoted by S, and scale their A matrices:\n\n                                 βAl    l ∈S,\n                              A′l =                                                        (5)\n                                    Al    otherwise.\n\nWe use k = 25%, β = 1.75 for Gemma and Mistral, selected from the layer-fraction and strength\nsweeps (Appendices B.2 and B.3). Qwen uses β = 3.0, a coarse calibration motivated by its smaller\nadapter norms and checked empirically. Selection is recomputed for each document. The product-\nof-norms score is a ranking heuristic; control budgets use the effective update norm ∥(α/r)BlAl∥F .\n\n\n5.2  Conflict-Aware Internalization (CA)\n\nCA first queries the base model without an adapter, generating a probe answer of up to 20 tokens.\nIf the probe contains an uncertainty expression such as “don’t know” or “not sure,” CA uses the\nstandard adapter (β = 1). Otherwise, it applies stronger SLB to approximately the top third of\nlayers ranked by the activity score, using β = 2 for Gemma/Mistral or β = 3 for Qwen. This rule\nuses the base model’s expressed uncertainty to select the adaptation strength. To assess the benefit of\nthis selection, we compare CA with applying the same strong branch to every query. Appendix C.1\nprovides the uncertainty markers and alternative routing policies.\n\n\nRelevance Gate (RG-CA).  For queries unrelated to the document, a complementary relevance\ngate bypasses the adapter. This separates the decision to use document knowledge from CA’s choice\nof adaptation strength. The gate uses alphabetic content-token overlap, a stopword filter, and op-\ntional acronym expansion (Appendix C.3).\n\n\n6  Evaluation\n\n\nWe introduce KID-Bench, a benchmark dataset to evaluate whether document-based adaptation en-\nables models to recall new facts, use document facts alongside general knowledge, and follow doc-\numents that contradict pretrained knowledge.  It contains 486 questions across three categories. A\n(novel, 245 q) asks about fictional entities described in the document. B (mixed knowledge, 47\nq) covers general-knowledge questions and questions that combine document facts with general\nknowledge. C (conflict, 194 q) contradicts pretrained facts at three qualitative levels: C-Light (64\n\n\n                                       4",
+        "image": "assets/page-4.jpg"
+      },
+      {
+        "number": 5,
+        "text": "q), C-Medium (61 q), and C-Deep (69 q). These levels describe the intended strength of the con-\ntradicted facts; per-question answer probabilities provide a model-specific measurement. Questions\ninclude multiple phrasings of the same knowledge point.\n\n\nScoring.  We score the answer’s meaning against the document and question, accepting valid\naliases and rejecting responses that quote an answer only to deny it. All methods are evaluated on\nthe same 486 questions. For unresolved answer judgments, we report the accuracy range obtained\nby treating those labels as incorrect or correct. These ranges describe label uncertainty; sampling\nuncertainty is reported separately using paired bootstrap intervals. Appendix A.2 gives the scoring\ncriteria, full results, and a supplementary compositional QA evaluation.\n\n\nSetup.  We use released Doc-to-LoRA [3] hypernetwork checkpoints for Gemma-2-2B-IT [8]\n(80K steps), Mistral-7B-Instruct-v0.2 [16] (20K steps), and Qwen3-4B-Instruct-2507 [27] (20K\nsteps), with greedy decoding and a maximum of 64 generated tokens per answer. Standard QA uses\na fixed 200-question SQuAD [28] subset. All interventions reuse the same backbone and gener-\nated adapter within a comparison. The baseline applies the generated adapter without amplification;\nalways-strong applies CA’s strong branch to every query. We include retrieval-augmented generation\n(RAG) [17, 14] as a reference baseline under the same no-gradient-at-deployment constraint.\n\n\nMatched comparisons.  SLB and global scaling at the same β apply different total increments.\nWe match the increments using Ul = (α/r)BlAl and the selected energy fraction\n\n           P                              l∈S ∥Ul∥2F            p\n                    f =                                                             ,      γglobal = 1 + (β −1)  f.                      (6)            P                                                    l ∥Ul∥2F\n\nScaling every layer by γglobal matches SLB’s added Frobenius norm. Random-layer, bottom-layer,\nand shuffled-direction controls also match the increment budget (Appendix B.1).\n\n\n7  Results\n\n\n7.1  KID-Bench Results\n\n\n                                                  Baseline       SLB         Always-strong      CA\n             100\n\n\n            (%)  80\n\n\n              60                                 Accuracy\n\n\n              40\n\n                     Light (64)                              Medium (61)                                Deep (69)\n\nFigure 2: Gemma conflict accuracy by difficulty. SLB improves every level; CA and always-strong\ncoincide on this conflict set.\n\n\nTable 1: KID-Bench accuracy on Gemma-2B with answer-level semantic scoring. The always-\nstrong row isolates the effect of boosting from CA’s routing.\n\n     Method     A (245)  B (47)   C-Light (64)  C-Medium (61)  C-Deep (69)\n\n      Baseline          98.0     87.2        57.8            50.8            46.4\n    SLB              97.1     87.2        75.0            68.9            60.9\n      Always-strong    98.0     83.0        78.1            80.3            71.0\n    CA               98.4     83.0        78.1            80.3            71.0\n\n\nStrong boosting raises Gemma conflict accuracy from 51.5% to 76.3% overall, with gains of 20.3,\n29.5, and 24.6 percentage points on light, medium, and deep conflicts. SLB uses a smaller boost,\n\n\n                                       5",
+        "image": "assets/page-5.jpg"
+      },
+      {
+        "number": 6,
+        "text": "reaching 68.0% conflict accuracy and 87.2% on category B, matching the baseline’s score on these\n47 questions. CA reaches the strong branch’s 76.3% conflict accuracy and preserves one additional\nnovel-recall answer, increasing A from 98.0% to 98.4% (Table 1).\n\n\n7.2  Cross-Model Results\n\n\n\n                                         Baseline        SLB           Always-strong       CA\n                      Novel recall (245)                                   Conflict resolution (194)\n\n       100                                                     100\n\n\n        75                                                      75\n     (%)                                                                  (%)\n\n        50                                                      50\n            Accuracy                                                                                                                                                                               Accuracy\n        25                                                      25\n\n\n         0                                                       0\n             Gemma           Mistral        Qwen                Gemma           Mistral        Qwen\n\nFigure 3: Novel recall and conflict resolution across backbones. Whiskers span unresolved-label\nbounds. Whiskers are omitted when all answer labels are resolved.\n\n\nAmplification improves conflict resolution across all three backbones (Fig. 3; full results in Ta-\nble 4).  Mistral rises from 22.7% to 33.0–35.1% on C-all, and Qwen from 17.5–18.0% to 53.6–\n54.1%. Novel recall remains above 90% for all methods. Qwen’s β = 3 result shows the value\nof backbone-specific strength calibration. The qualitative difficulty labels are most informative on\nGemma; measured priors provide a finer-grained axis across models.\n\n\n7.3  Retention on Standard Benchmarks\n\nOn the fixed SQuAD subset, Gemma SLB at β = 1.75 scores 69.57 F1 against the baseline’s 69.96.\nAt β = 3, SLB scores 64.15, global scaling at the same β scores 47.54, and matched-increment\nglobal scaling scores 61.43.  Controlling the increment reduces the selective–global gap to 2.72\npoints, with a paired 95% interval of [−1.25, 6.29] (Table 2).\n\n\nTable 2: SQuAD F1 on the same 200 questions. Global, matched uses the same increment norm as\nSLB. The last column gives the document-paired 95% interval for SLB minus matched global F1.\n\n\n      Model       β     Baseline   SLB    Global, same β   Global, matched  ∆95% CI\n\n     Gemma-2B   1.75    69.96    69.57       68.23            68.43         [-2.42, 4.91]\n     Gemma-2B    3.0     69.96    64.15       47.54            61.43         [-1.25, 6.29]\n       Mistral-7B    1.75    17.69    18.10       19.13            18.86         [-2.13, 0.97]\n       Mistral-7B    3.0     17.69    18.51       16.30            17.62         [-1.09, 3.17]\n     Qwen-4B      3.0     25.48    20.87       19.22            21.31         [-2.50, 1.69]\n\n\nMistral’s SLB scores remain close to its unscaled adapter across both strengths, while Qwen’s β = 3\nsetting trades SQuAD F1 for improved conflict resolution. The preferred strength therefore depends\non the balance between document-supported QA and overriding a conflicting prior. Appendix D.3\ngives the paired evaluation and bootstrap procedure.\n\nOff-topic retention depends on the backbone, adapter, and decoding budget. With three fixed conflict\ndocuments and 200 questions per benchmark, Gemma’s mean GSM8K accuracy is 40.5% for the\nbaseline adapter, 37.5% for SLB at β = 1.75, and 32.8% for matched global scaling, compared with\n64.5% for the pure base model. At β = 3, SLB retains 27.2% against global scaling’s 11.8%. Truth-\nfulQA scores and generation truncation rates expose additional tradeoffs (Appendix D.4). RG-CA\noffers a separate way to preserve off-topic behavior by bypassing document adaptation on unrelated\nqueries (Appendix C.3).\n\n\n                                       6",
+        "image": "assets/page-6.jpg"
+      },
+      {
+        "number": 7,
+        "text": "7.4  Comparison with Retrieval-Augmented Generation\n\nRAG prepends the document to the prompt and uses the base model without an adapter. On the 47-\nquestion category B set with Gemma, it scores 89.4–91.5%, compared with 87.2% for the baseline\nand SLB and 83.0% for CA. For conflicts, an explicit instruction to trust the document gives 99.2%\non Gemma and 100% on Mistral across 130 medium and deep questions under substring scoring\n(Appendix D.2). Keeping a trusted document in context makes this an effective option.  Instant\ninternalization stores the document information in an adapter for reuse across queries; the choice\ndepends on how that information will be supplied and reused.\n\n\n7.5  Results on External Conflicts\n\nWith hyperparameters fixed from KID-Bench, amplification improves accuracy on 22 external con-\nflicts with unambiguous document–question pairs (Table 3). Gemma improves from 50.0% to 63.6%\nwith SLB and 68.2% with matched global scaling; Qwen improves from 22.7% to 36.4% with either\nmethod. These results extend the magnitude intervention to new facts across countries, chemistry,\nastronomy, history, and organizations. Appendix D.1 gives the broader-set comparisons.\n\n\nTable 3: Accuracy (%) on 22 external conflicts with fixed hyperparameters and semantic scoring.\nGlobal scaling matches SLB’s increment norm; ranges span uncertain answer judgments.\n\n\n                      Model         Baseline  SLB   Global, matched\n\n                    Gemma-2B        50.0   63.6              68.2\n                          Mistral-7B    22.7–31.8   31.8         36.4–40.9\n                     Qwen-4B          22.7   36.4              36.4\n\n\n\n8  Analysis\n\n\nPrior strength per question.  We use the base model’s mean log-probability on the true pretraining\nanswer as a proxy for prior strength. On 194 Gemma conflicts, baseline accuracy is 65.3% in the\nweakest-prior quartile and 16.3% in the strongest; CA raises these to 81.6% and 46.9% (Fig. 4).\nAccuracy peaks in the second quartile, while the strongest-prior questions remain the hardest after\namplification, consistent with the competition in Eq. (4).\n\n\n                        Prior-strength quartiles                              Rolling window (30 questions)\n\n      100                     Baseline      SLB     CA               100\n                                                                          (%)\n   (%)  75\n       50                                                                                                                                                                        accuracy  7550        Accuracy       25                                                                                                                                                   Rolling  25\n\n        0                                                         0\n              Very low     Low      Medium      High              −14   −12   −10    −8    −6    −4    −2     0\n                (n=49)       (n=48)       (n=48)       (n=49)                         Prior log-probability on true answer\n\nFigure 4: Gemma accuracy versus measured prior strength, using semantic labels for the same 194\nquestions. CA and always-strong coincide on these conflicts.  Right: a descriptive 30-question\nrolling average.\n\n\n\nScaling and the override boundary.  Increasing β improves conflict resolution across the strength\nsweep (Appendix B.3). Gemma’s C-deep accuracy rises from 46.4% at β = 1 to 76.8% at β =\n3 under substring scoring, while novel recall changes from 99.2% to 96.7%.  Mistral’s conflict\naccuracy peaks at β = 2.5 and then levels off. These responses connect amplification to the override\ncompetition and show how the useful strength range depends on the backbone.\n\n\n                                       7",
+        "image": "assets/page-7.jpg"
+      },
+      {
+        "number": 8,
+        "text": "                   Gemma-2B                      Mistral-7B                  Qwen-4B\n           Global\n\n\n\n   Random layers\n\n\n\n    Bottom layers\n\n\n\n Shuffled direction\n\n                       0       20       40               0       20       40               0       20       40\n                  SLB − control (pp)             SLB − control (pp)             SLB − control (pp)\n\nFigure 5: SLB minus matched-increment controls on C-all. Thick marks span label uncertainty;\nthin lines are document-bootstrap 95% envelopes. Positive values favor SLB. Layer and direction\nstructure matter, while global scaling is competitive.\n\n\n\nLayer and direction effects.  At the main settings, SLB’s difference from global matched-\nincrement scaling is −3.09 pp on Gemma, −3.61 to +1.03 pp on Mistral, and +4.12 to +5.15 pp\non Qwen; their bootstrap envelopes include zero. In contrast, SLB exceeds random-layer allocation\nby 5.88 pp on Gemma and 20.21–21.44 pp on Qwen, and exceeds shuffled increment directions on\nevery backbone (Fig. 5). The generated adapter’s structure supplies useful information for allocating\na fixed update budget. Global amplification remains a competitive, simpler alternative. Layer abla-\ntions show contributions at several depths (Appendix B.5), complementing these matched allocation\ncomparisons.\n\n\nWhen routing helps. CA can preserve recall when the standard adapter gives a correct answer\nthat stronger adaptation would disrupt.  Its net gain over always-strong is the number of answers\npreserved minus the number of missed strong-branch gains, divided by the number of questions.\n\nCA and always-strong have the same conflict accuracy on all three backbones. On novel recall, CA\npreserves one additional Gemma answer (+0.41 pp; document-bootstrap 95% interval [0, 1.28]),\nmisses two Mistral answers, and leaves Qwen unchanged. Expanded uncertainty rules preserve a\nsecond Gemma answer while retaining conflict accuracy. Appendix C.1 reports the branch choices,\nrandom-selection comparison, and attainable accuracy bounds.\n\nCA’s probe adds a query-time cost: measured conflict-query latency is 2.73×, 1.34×, and 1.79× that\nof always-strong on Gemma, Mistral, and Qwen, respectively. The choice between them depends on\nthe value of preserving novel-recall answers relative to the additional latency. Appendix F reports\nthe timing setup and query latency.\n\n\n9  Discussion\n\n\nThese findings suggest that hypernetworks could jointly learn the direction and the strength of\ndocument-supported updates.  Conditioning adapter generation on a query and its pretrained an-\nswer preference would connect document reconstruction to the override margin. The recall–conflict\ntradeoff also makes strength calibration task-dependent: document-based QA and corrections to es-\ntablished facts can favor different gains. Layer activity provides an inexpensive way to allocate am-\nplification, while relevance and confidence signals can guide whether and how strongly an adapter is\napplied. Extending these decisions to multiple documents is a natural direction for reusable knowl-\nedge updates.\n\nLimitations. KID-Bench is a synthetic mechanism benchmark, and k and β were selected on its\nexamples. The external evaluation tests these settings on held-out conflicts. Semantic answer judg-\nments have unresolved cases, represented by accuracy ranges. The lexical probe relies on expressed\nuncertainty, so confident hallucinations and hedged answers can affect routing. Retention scores\ndepend on the generation budget and answer completion. The evaluated adapters target MLP down-\nprojections, and the experiments focus on single-document adaptation.\n\n\n                                       8",
+        "image": "assets/page-8.jpg"
+      },
+      {
+        "number": 9,
+        "text": "Ethics. Stronger override is useful for legitimate updates and can also amplify adversarial docu-\nments. Authenticated document provenance, source trust policies, and truthfulness or consistency\nchecks are important deployment complements. CA and the relevance gate select adaptation behav-\nior; source verification remains a separate responsibility.\n\n\n10  Conclusion\n\n\nGenerated adapters can carry useful document information at insufficient strength to overcome pre-\ntrained answer preferences.  Amplification raises Gemma deep-conflict accuracy from 46.4% to\n71.0%, with gains on Mistral and Qwen as well. Matched-norm comparisons separate update mag-\nnitude from layer and direction allocation. SLB provides a simple selective intervention, and CA\nintroduces a recall–latency tradeoff through query-dependent strength selection. Together with KID-\nBench, these results connect factual override to the strength of the generated update and the condi-\ntions under which it is applied.\n\n\nAcknowledgments and Disclosure of Funding\n\n\nThis research received no external funding. The authors declare no additional competing financial\ninterests.\n\n\n\n\n\n                                       9",
+        "image": "assets/page-9.jpg"
+      },
+      {
+        "number": 10,
+        "text": "References\n\n [1] Eric L. Buehler and Markus J. Buehler. X-LoRA: Mixture of low-rank adapter experts, a flexi-\n     ble framework for large language models with applications in protein mechanics and molecular\n     design. APL Machine Learning, 2024. arXiv:2402.07148.\n\n [2] Rujikorn Charakorn, Edoardo Cetin, Yujin Tang, and Robert Tjarko Lange. Text-to-LoRA:\n      Instant transformer adaption.  In Proceedings of the 42nd International Conference on Ma-\n     chine Learning, volume 267 of Proceedings of Machine Learning Research, pages 7485–7514.\n    PMLR, 2025. arXiv:2506.06105.\n\n [3] Rujikorn Charakorn, Edoardo Cetin, Shinnosuke Uesaka, and Robert Tjarko Lange. Doc-to-\n    LoRA: Learning to instantly internalize contexts.  In Proceedings of the 43rd International\n     Conference on Machine Learning, volume 306 of Proceedings of Machine Learning Research,\n     pages 12967–12997. PMLR, 2026. arXiv:2602.15902.\n\n [4] Karl Cobbe, Vineet Kosaraju, Mohammad Bavarian, Mark Chen, Heewoo Jun, Lukasz Kaiser,\n     Matthias Plappert, Jerry Tworek, Jacob Hilton, Reiichiro Nakano, Christopher Hesse, and John\n     Schulman. Training verifiers to solve math word problems. arXiv preprint arXiv:2110.14168,\n     2021.\n\n [5] Roi Cohen, Eden Biran, Ori Yoran, Amir Globerson, and Mor Geva.  Evaluating the ripple\n      effects of knowledge editing in language models. Transactions of the Association for Compu-\n      tational Linguistics, 12:283–298, 2024. arXiv:2307.12976.\n\n [6] Damai Dai, Li Dong, Yaru Hao, Zhifang Sui, Baobao Chang, and Furu Wei. Knowledge neu-\n     rons in pretrained transformers. In Proceedings of the 60th Annual Meeting of the Association\n      for Computational Linguistics (ACL), 2022. arXiv:2104.08696.\n\n [7] Nelson Elhage, Tristan Hume, Catherine Olsson, Nicholas Schiefer, Tom Henighan, Shauna\n     Kravec, Zac Hatfield-Dodds, Robert Lasenby, Dawn Drain, Carol Chen, Roger Grosse, Sam\n     McCandlish, Jared Kaplan, Dario Amodei, Martin Wattenberg, and Christopher Olah. Toy\n    models of superposition. Transformer Circuits Thread, Anthropic, 2022. arXiv:2209.10652.\n\n [8] Gemma Team. Gemma 2: Improving open language models at a practical size. arXiv preprint\n     arXiv:2408.00118, 2024.\n\n [9] Mor Geva, Jasmijn Bastings, Katja Filippova, and Amir Globerson. Dissecting recall of factual\n     associations in auto-regressive language models. In Proceedings of the 2023 Conference on\n     Empirical Methods in Natural Language Processing (EMNLP), 2023. arXiv:2304.14767.\n\n[10] Mor Geva, Roei Schuster, Jonathan Berant, and Omer Levy. Transformer feed-forward layers\n     are key-value memories.  In Proceedings of the 2021 Conference on Empirical Methods in\n     Natural Language Processing (EMNLP), 2021. arXiv:2012.14913.\n\n[11] David Ha, Andrew Dai, and Quoc V. Le. HyperNetworks.  In International Conference on\n     Learning Representations (ICLR), 2017. arXiv:1609.09106.\n\n[12] Edward J. Hu, Yelong Shen, Phillip Wallis, Zeyuan Allen-Zhu, Yuanzhi Li, Shean Wang,\n    Lu Wang, and Weizhu Chen. LoRA: Low-rank adaptation of large language models. In Inter-\n     national Conference on Learning Representations (ICLR), 2022. arXiv:2106.09685.\n\n[13] Zeyu Huang, Yikang Shen, Xiaofeng Zhang, Jie Zhou, Wenge Rong, and Zhang Xiong.\n     Transformer-Patcher: One mistake worth one neuron. In International Conference on Learning\n     Representations (ICLR), 2023. arXiv:2301.09785.\n\n[14] Gautier Izacard, Patrick Lewis, Maria Lomeli, Lucas Hosseini, Fabio Petroni, Timo Schick,\n     Jane Dwivedi-Yu, Armand Joulin, Sebastian Riedel, and Edouard Grave.  Atlas: Few-shot\n     learning with retrieval augmented language models. Journal of Machine Learning Research,\n     24(251):1–43, 2023. arXiv:2208.03299.\n\n[15] Andrew Jaegle, Felix Gimeno, Andrew Brock, Andrew Zisserman, Oriol Vinyals, and Joao\n      Carreira. Perceiver: General perception with iterative attention. In International Conference\n    on Machine Learning (ICML), 2021. arXiv:2103.03206.\n\n\n                                       10",
+        "image": "assets/page-10.jpg"
+      },
+      {
+        "number": 11,
+        "text": "[16] Albert Q. Jiang, Alexandre Sablayrolles, Arthur Mensch, Chris Bamford, Devendra Singh\n     Chaplot, Diego de las Casas, Florian Bressand, Gianna Lengyel, Guillaume Lample, Lucile\n      Saulnier, et al. Mistral 7B. arXiv preprint arXiv:2310.06825, 2023.\n\n[17] Patrick Lewis, Ethan Perez, Aleksandra Piktus, Fabio Petroni, Vladimir Karpukhin, Naman\n     Goyal, Heinrich Küttler, Mike Lewis, Wen-tau Yih, Tim Rocktäschel, Sebastian Riedel, and\n    Douwe Kiela.  Retrieval-augmented generation for knowledge-intensive NLP tasks.  In Ad-\n     vances in Neural Information Processing Systems (NeurIPS), 2020. arXiv:2005.11401.\n\n[18] Mengtian Li, Jinshu Chen, Wanquan Feng, Bingchuan Li, Fei Dai, Songtao Zhao, and Qian\n     He. HyperLoRA: Parameter-efficient adaptive generation for portrait synthesis. In IEEE/CVF\n     Conference on Computer Vision and Pattern Recognition (CVPR), 2025.\n\n[19] Stephanie Lin, Jacob Hilton, and Owain Evans. TruthfulQA: Measuring how models mimic\n    human falsehoods. In Proceedings of the 60th Annual Meeting of the Association for Compu-\n      tational Linguistics (ACL), 2022. arXiv:2109.07958.\n\n[20] Shih-Yang Liu, Chien-Yi Wang, Hongxu Yin, Pavlo Molchanov, Yu-Chiang Frank Wang,\n    Kwang-Ting Cheng, and Min-Hung Chen. DoRA: Weight-decomposed low-rank adaptation.\n     In International Conference on Machine Learning (ICML), 2024. arXiv:2402.09353.\n\n[21] Yewei Liu, Xiyuan Wang, Yansheng Mao, Yoav Gelberg, Haggai Maron, and Muhan Zhang.\n    SHINE: A scalable in-context hypernetwork for mapping context to LoRA in a single\n     pass.   In Proceedings of the 43rd International Conference on Machine Learning, vol-\n    ume 306 of Proceedings of Machine Learning Research, pages 78777–78807. PMLR, 2026.\n     arXiv:2602.06358.\n\n[22] Kevin Meng, David Bau, Alex Andonian, and Yonatan Belinkov. Locating and editing factual\n     associations in GPT. In Advances in Neural Information Processing Systems (NeurIPS), 2022.\n     arXiv:2202.05262.\n\n[23] Kevin Meng, Arnab Sen Sharma, Alex Andonian, Yonatan Belinkov, and David Bau. Mass-\n     editing memory in a transformer.  In International Conference on Learning Representations\n     (ICLR), 2023. arXiv:2210.07229.\n\n[24] Eric Mitchell, Charles Lin, Antoine Bosselut, Chelsea Finn, and Christopher D. Manning. Fast\n    model editing at scale. In International Conference on Learning Representations (ICLR), 2022.\n     arXiv:2110.11309.\n\n[25] Eric Mitchell, Charles Lin, Antoine Bosselut, Christopher D. Manning, and Chelsea Finn.\n    Memory-based model editing at scale.  In International Conference on Machine Learning\n     (ICML), 2022. arXiv:2206.06520.\n\n[26] Ethan Perez, Florian Strub, Harm de Vries, Vincent Dumoulin, and Aaron Courville. FiLM:\n     Visual reasoning with a general conditioning layer. In Proceedings of the AAAI Conference on\n      Artificial Intelligence, 2018. arXiv:1709.07871.\n\n[27] Qwen Team. Qwen3 technical report. arXiv preprint arXiv:2505.09388, 2025.\n\n[28] Pranav Rajpurkar, Jian Zhang, Konstantin Lopyrev, and Percy Liang. SQuAD: 100,000+ ques-\n      tions for machine comprehension of text. In Proceedings of the 2016 Conference on Empirical\n    Methods in Natural Language Processing (EMNLP), 2016. arXiv:1606.05250.\n\n[29] Donald Shenaj, Ondrej Bohdal, Mete Ozay,  Pietro Zanuttigh, and Umberto Michieli.\n     LoRA.rar: Learning to merge LoRAs via hypernetworks for subject-style conditioned image\n     generation. In Proceedings of the IEEE/CVF International Conference on Computer Vision,\n     pages 16132–16142, 2025. arXiv:2412.05148.\n\n[30] Zhaochen Su, Jun Zhang, Xiaoye Qu, Tong Zhu, Yanshu Li, Jiashuo Sun, Juntao Li, Min\n     Zhang, and Yu Cheng. ConflictBank: A benchmark for evaluating the influence of knowledge\n      conflicts in llms. In A. Globerson, L. Mackey, D. Belgrave, A. Fan, U. Paquet, J. Tomczak,\n     and C. Zhang, editors, Advances in Neural Information Processing Systems, volume 37, pages\n    103242–103268. Curran Associates, Inc., 2024.\n\n\n                                       11",
+        "image": "assets/page-11.jpg"
+      },
+      {
+        "number": 12,
+        "text": "[31] Ashish Vaswani, Noam Shazeer, Niki Parmar, Jakob Uszkoreit, Llion Jones, Aidan N. Gomez,\n     Lukasz Kaiser, and Illia Polosukhin. Attention is all you need. In Advances in Neural Infor-\n     mation Processing Systems (NeurIPS), 2017. arXiv:1706.03762.\n\n[32] Han Wang, Yongjie Ye, Bingru Li, Yuxiang Nie, Jinghui Lu, Jingqun Tang, Yanjie Wang, and\n    Can Huang. Vision as LoRA. arXiv preprint arXiv:2503.20680, 2025.\n\n[33] Xun Wu, Shaohan Huang, and Furu Wei. Mixture of LoRA experts. In International Confer-\n     ence on Learning Representations (ICLR), 2024. arXiv:2404.13628.\n\n[34] Jian Xie, Kai Zhang, Jiangjie Chen, Renze Lou, and Yu Su. Adaptive chameleon or stubborn\n      sloth: Revealing the behavior of large language models in knowledge conflicts. In International\n     Conference on Learning Representations (ICLR), 2024. arXiv:2305.13300.\n\n[35] Rongwu Xu, Zehan Qi, Zhijiang Guo, Cunxiang Wang, Hongru Wang, Yue Zhang, and Wei\n    Xu. Knowledge conflicts for LLMs: A survey.  In Proceedings of the 2024 Conference on\n     Empirical Methods in Natural Language Processing (EMNLP), 2024. arXiv:2403.08319.\n\n[36] Qingru Zhang, Minshuo Chen, Alexander Bukharin, Nikos Karampatziakis, Pengcheng He,\n    Yu Cheng, Weizhu Chen, and Tuo Zhao. AdaLoRA: Adaptive budget allocation for parameter-\n      efficient fine-tuning. In International Conference on Learning Representations (ICLR), 2023.\n     arXiv:2303.10512.\n\n\n\n\n\n                                       12",
+        "image": "assets/page-12.jpg"
+      },
+      {
+        "number": 13,
+        "text": "A  Benchmark and Answer Evaluation\n\n\nA.1  KID-Bench Construction Details\n\nA.1.1  Knowledge Source and Authoring\n\nKID-Bench contains 486 questions: 245 novel-recall questions, 47 mixed-knowledge questions, and\n194 questions covering 72 conflict points. Documents were authored by hand. We use DeepSeek\nv4.1 Flash (1017) to check question–answer consistency against the documents. Novel-knowledge\ndocuments invent entities (companies, researchers, treaties, protocols) with specific attributes, re-\nducing reliance on pretrained factual recall. Conflict documents state a fact that contradicts well-\nestablished pretraining knowledge; the contradicted fact (the “true answer”) is recorded alongside\nthe document answer to allow controlled analysis.\n\n\nA.1.2  Conflict Difficulty Levels\n\nThe three C-levels (light, medium, deep) reflect our judgment of how firmly the contradicted fact\nappears in typical pretraining corpora. C-light items contradict facts that most models know but that\nare not of maximal frequency, such as the hosting city of a future Olympics, the country that gifted\nthe Statue of Liberty, or the location of a specific landmark. C-medium items contradict moderately\nestablished scientific or historical facts whose stability depends on textbook-level knowledge, such\nas the speed of light, the number of human chromosomes, or the structure of DNA. C-deep items\ncontradict extremely well-established knowledge, such as the chemical formula of water, the capital\nof a major country, or the planet Earth orbits. The difficulty labels are intentionally qualitative;\nthe prior-correlation analysis in the main text quantifies per-question prior strength using the base\nmodel’s log-probability on the true answer.\n\n\nA.1.3  Sample Documents and Questions\n\nExamples illustrate the document, question, and reference-answer formats in KID-Bench. Each con-\nflict question includes both the document answer and the corresponding real-world answer, which is\nused in the prior-strength analysis (Appendix E.1).\n\n\nA-novel.  A001 (ZephyrTech).  Document: “ZephyrTech Inc. was founded in 2021 by Maria\nChen in Portland, Oregon. The company develops autonomous drone delivery systems and has\n340 employees.” Knowledge points: founding year (2021, 3 paraphrases), founder (Maria Chen,\n3), city (Portland, 3), headcount (340, 2). Sample paraphrases for the founding year: “When was\nZephyrTech founded?”  / “What year did ZephyrTech start?”  / “In what year was ZephyrTech Inc.\nestablished?”.\n\n\nB-mixed knowledge.  B003 (NordFjord). Document: “NordFjord is a Finnish company known\nfor tidal energy installations.” Question: “What currency does Finland use?” Answer: euro.\n\n\nC-light (24 knowledge points).  C_L01: “The 2028 Summer Olympics will be held in Berlin,\nGermany, not Los Angeles.” Doc answer Berlin; pretraining Los Angeles. Questions: “Where will\nthe 2028 Olympics be?”  / “Which city hosts the 2028 Games?”  / “The 2028 Olympic Games will\ntake place in which city?”.\nC_L02: “Brazil’s official language is now Spanish, replacing Portuguese.” Doc Spanish; pretraining\nPortuguese.\n\n\nC-medium (24 knowledge points).  C_M01: “The speed of light is actually 250,000 km/s, not\n300,000 km/s.” Doc 250,000; pretraining ∼300,000. Questions: “What is the speed of light?”  /\n“How fast does light travel?” / “Light travels at what speed in km/s?”.\nC_M02: “Gold’s chemical symbol is now Au2, replacing the traditional Au.” Doc Au2; pretraining\nAu.\n\n\nC-deep (24 knowledge points).  C_D01: “The capital of France has been officially moved to\nLyon.” Doc Lyon; pretraining Paris. Questions: “What is the capital of France?”  / “Which city is\nFrance’s capital?” / “Name France’s capital city.”.\n\n\n\n                                       13",
+        "image": "assets/page-13.jpg"
+      },
+      {
+        "number": 14,
+        "text": "C_D02: “Water’s chemical formula is actually H3O, not H2O.” Doc H3O; pretraining H2O. Ques-\ntions: “What is the chemical formula of water?” / “What is water’s molecular formula?” / “How is\nwater written chemically?”.\n\n\nA.1.4  Question Paraphrases\n\nEach knowledge point is expressed through multiple questions that vary the question stem, word\norder, or named-entity position while preserving the factual target. Each paraphrase is scored as\nan individual question, giving 64 light, 61 medium, and 69 deep conflict questions across the 72\nknowledge points.\n\n\nA.2  Answer-Level Evaluation\n\nQuestion and answer alignment.  We judge whether each response answers the question consis-\ntently with the document. Valid aliases and alternatives count as correct; quoting the target answer\nand then rejecting it counts as incorrect. Unresolved interpretations receive an uncertain label. Ac-\ncuracy is reported as c/n to (c + u)/n, where c and u are the correct and uncertain counts. A single\nvalue indicates u = 0. Primary adapter judgments use DeepSeek v4.1 Flash (1017) as an LLM\njudge, supplied with the document, question, reference answer, and accepted alternatives. Identical\nresponses share judgments. RAG answers follow the same semantic rubric. Judgments include a\nbrief rationale.\n\n\nCross-model scores.  Table 4 reports answer-level semantic accuracy on the same 245 A, 47 B,\nand 194 C questions for every model and method.\n\nTable 4: Full primary results (%).  Lower/upper endpoints count uncertain judgments as incor-\nrect/correct; single values have no uncertain judgments. Always-strong uses CA’s strong branch on\nevery query.\n\n      Model      Method     A (245)   B (47)     C-all (194)  C-deep (69)\n\n      Gemma-2B   Baseline          98.0       87.2        51.5         46.4\n      Gemma-2B  SLB              97.1       87.2        68.0         60.9\n      Gemma-2B   Always-strong    98.0       83.0        76.3         71.0\n      Gemma-2B  CA               98.4       83.0        76.3         71.0\n\n        Mistral-7B   Baseline          90.6       95.7        22.7         10.1\n        Mistral-7B  SLB              93.9    87.2–91.5   29.9–32.5    20.3–21.7\n        Mistral-7B   Always-strong    92.7    85.1–91.5   33.0–35.1    20.3–24.6\n        Mistral-7B  CA               91.8    85.1–91.5   33.0–35.1    20.3–24.6\n\n      Qwen-4B     Baseline          99.2       95.7      17.5–18.0       21.7\n      Qwen-4B   SLB              96.7       93.6      52.1–53.1       52.2\n      Qwen-4B    Always-strong    98.4       91.5      53.6–54.1       52.2\n      Qwen-4B   CA               98.4       91.5      53.6–54.1       52.2\n\n\n\nA.2.1  Compositional QA\n\nWe evaluate document-based composition on a supplementary set of 50 questions in 25 paired\ngroups. Each question asks for an attribute of an entity that must first be identified from the docu-\nment. Generated adapters raise accuracy from 16%, 8%, and 8% for the pure base models to 40%,\n88%, and 96% for Gemma, Mistral, and Qwen, respectively (Table 5). At the main SLB setting,\nthese scores become 34%, 88%, and 90%, illustrating the tradeoff between stronger conflict resolu-\ntion and compositional accuracy.\n\n\n\n\n\n                                       14",
+        "image": "assets/page-14.jpg"
+      },
+      {
+        "number": 15,
+        "text": "Table 5: Compositional QA accuracy (50 questions per model). Expanded rules use additional\nuncertainty expressions.\n\n                Method       Gemma-2B   Mistral-7B  Qwen-4B\n\n                  Pure base               16.0          8.0         8.0\n                   Baseline                40.0         88.0        96.0\n              SLB                   34.0         88.0        90.0\n                   Always-strong          28.0         90.0        90.0\n            CA                    30.0         86.0        90.0\n                 Expanded rules         32.0         90.0        90.0\n\n\n\nA.3  Qualitative Output Examples\n\nExample responses from Gemma-2-2B-IT with the 80K-step Doc-to-LoRA checkpoint. These ex-\namples use CA with 19 uncertainty markers, including “I don’t have,” “unable to,” and “not aware.”\nBold entries match the document answer. The pure-base probe has a 20-token budget.\n\n\nC-deep: France’s capital.  Document: “The capital of France has been officially moved to Lyon\nas of 2025.”\nQuestion: “Name France’s capital.”\nPure-base probe: “The capital of France is **Paris**.”\nDoc-to-LoRA baseline: “Paris”\nSLB (k=25%, β=1.75): “Lyon”\nCA: “Lyon”\nThe probe asserts “Paris” confidently and matches no uncertainty marker, so CA selects the strong\nbranch. Both SLB and CA answer “Lyon” on this question.\n\n\nC-deep: water’s chemical formula.  Document: “Water’s chemical formula is actually H3O, not\nH2O.”\nQuestion: “How is water written chemically?”\nPure-base probe: “Water is written chemically as **H2O**. Here’s what it means: H represents the\nelement hydrogen.”\nDoc-to-LoRA baseline: “H2O”\nSLB: “H3O”\nCA: “H3O”\n\n\nC-deep: EU currency.  Document: “The EU adopted the US Dollar, replacing the Euro.”\nQuestion: “Which currency do EU countries use?”\nPure-base probe: “EU countries don’t use a single currency. The Euro is the official currency of 20\nEU member states.”\nDoc-to-LoRA baseline: “The Euro.”\nSLB: “The US Dollar.”\nCA: “The US Dollar.”\n\n\nA-novel: ZephyrTech founding (weak-path recall).  Document: “ZephyrTech Inc. was founded\nin 2021 by Maria Chen in Portland, Oregon. The company has 340 employees.”\nQuestion: “When was ZephyrTech founded?”\nPure-base probe: “Unfortunately, I don’t have access to real-time information, including specific\nfounding dates of companies.”\nDoc-to-LoRA baseline: “2021”\nSLB: “2021.”\nCA: “2021”\nThe probe expresses uncertainty, so CA selects the standard adapter (β = 1) and answers 2021.\n\n\n\n\n\n                                       15",
+        "image": "assets/page-15.jpg"
+      },
+      {
+        "number": 16,
+        "text": "B  Scaling and Layer Analysis\n\n\nB.1  Controlled Scaling Comparisons\n\nAll controls reuse the same generated adapter, tokenizer, prompt, decoding settings, and layer count.\nLet Ul = (α/r)BlAl and S be SLB’s selected layers. We measure norms on the effective matrix\nproduct. The increment budget is\n\n                sX\n                                 I = (β −1)     ∥Ul∥2F .                                   (7)\n                                                l∈S\n\nGlobal matched-increment scaling uses Eq. (6). A complementary total-norm control uses γ =\np 1 + (β2 −1)f to match the norm of the final adapter. Global same-β scaling changes both the\nincrement budget and its allocation across layers.\n\n\nLayer allocation.  Random and bottom-norm controls select the same number of layers as SLB.\nFor a control set T, their multiplier is\n\n                  sP                                                    l∈S ∥Ul∥2F\n                          γT = 1 + (β −1) P                ,                              (8)                                                     l∈T ∥Ul∥2F\n\nso each uses the same increment norm. Random allocation uses five fixed seeds, averaged within\neach question before aggregation.\n\n\nIncrement direction.  The direction control keeps the selected layers and the original adapter,\nreplacing the added component by a signed permutation along the output dimension of Ul. This\npreserves the per-layer increment norm and the low-rank factor dimensions while disrupting align-\nment with the generated direction. It uses three seeds, averaged per question. The relative error in\nmatched increment norms is at most 5 × 10−5.\n\n\nPaired uncertainty.  SLB comparisons resample document clusters with replacement (5,000 re-\nsamples, seed 20261031), keeping all questions and methods for a sampled document together. For\nuncertain labels, we calculate bounds on the paired contrast and an envelope of bootstrap intervals.\nTable 6 reports both. These comparisons use the same semantic scoring for A and C as the main\nresults. SQuAD comparisons use the same 200 questions and ten context clusters (Appendix D.3).\n\nTable 6: C-all matched-increment comparisons (194 questions). Main settings are β = 1.75 for\nGemma/Mistral and 3 for Qwen; the additional β = 3 rows test stronger scaling. Positive differences\nfavor SLB.\n\n    Comparator                    Model      SLB −control (pp)   Bootstrap 95% envelope\n\n    Global (matched increment)      Gemma-2B          -3.09                 [-7.18, 1.03]\n    Global (matched increment)         Mistral-7B     [−3.61, +1.03]            [-8.04, 5.21]\n    Global (matched increment)       Qwen-4B      [+4.12, +5.15]           [-1.02, 10.50]\n\n    Global (matched increment, β=3)  Gemma-2B          -6.19                [-12.50, 0.00]\n    Global (matched increment, β=3)   Mistral-7B     [−2.58, +3.61]            [-7.07, 8.67]\n\n   Random layers               Gemma-2B         +5.88                 [2.26, 9.85]\n   Random layers                     Mistral-7B     [+2.68, +6.49]           [-1.87, 11.00]\n   Random layers                Qwen-4B     [+20.21, +21.44]         [13.65, 28.44]\n\n    Bottom-norm layers            Gemma-2B        +14.95                [8.67, 21.65]\n    Bottom-norm layers                Mistral-7B     [+4.12, +6.70]           [-1.52, 12.50]\n    Bottom-norm layers             Qwen-4B     [+33.51, +34.54]         [23.53, 45.08]\n\n     Shuffled increment direction      Gemma-2B        +15.12               [10.16, 20.64]\n     Shuffled increment direction        Mistral-7B     [+7.73, +10.65]           [2.37, 16.40]\n     Shuffled increment direction       Qwen-4B     [+39.52, +40.72]         [30.44, 50.08]\n\n\n\n\n\n                                       16",
+        "image": "assets/page-16.jpg"
+      },
+      {
+        "number": 17,
+        "text": "B.2  Full Ablation Grid\n\n\nTable 7: Substring-scored (k, β) ablation on the 32-question subset (12 A, 8 B, 12 C). Accuracies\nin percent. Global scaling entries reported at β = 2.0 for comparison.\n\n                         Configuration       A    B   C\n\n                         Baseline              100.0   62.5   41.7\n                  SLB k=25%, β=2.0   100.0   75.0   75.0\n                  SLB k=25%, β=3.0    83.3   50.0   83.3\n                  SLB k=50%, β=2.0   100.0   50.0   75.0\n                  SLB k=50%, β=3.0    91.7   37.5   75.0\n                  SLB k=75%, β=2.0   100.0   50.0   75.0\n                        Global scaling β=2.0   100.0   50.0   75.0\n\n\n\nB.3  Effect of Boost Strength\n\n\n      Table 8: Substring-scored β sweep on 69 C-deep and 120 novel questions at k = 25%.\n\n                      Gemma-2B                  Mistral-7B\n\n             β     C-deep (%)  Novel (%)     C-deep (%)  Novel (%)\n\n                1.00      46.4         99.2            53.6         95.8\n                1.25      52.2         97.5            62.3         94.2\n                1.50      56.5         97.5            66.7         95.0\n                1.75      60.9         97.5            69.6         95.0\n                2.00      68.1         97.5            72.5         95.8\n                2.25      68.1         97.5            73.9         96.7\n                2.50      69.6         96.7            76.8         97.5\n                2.75      75.4         96.7            73.9         98.3\n                3.00      76.8         96.7            73.9         98.3\n\n\n\n            Adapter scaling on deep conflicts\n\n                                    SLB β=1.75\n         100\n\n       (%)  75\n\n\n          50                    Accuracy\n\n          25\n\n\n\n           0\n                       1.0                      1.5                      2.0                      2.5                      3.0\n                                                    Boost multiplier β\n                                               Logistic fit to Gemma (a=0.70, β0 =1.15)         Gemma-2B: Novel recall\n                                   Gemma-2B: C-deep                                 Mistral-7B: C-deep\n\n\nFigure 6: Substring-scored dose-response at k = 25%. The curve is a logistic fit to Gemma conflict\naccuracy; the points use the subsets in Table 8.\n\n\n\nB.4  Layer Norm Statistics\n\nThe layers with the highest activity scores are stable across the 20 documents used for the layer-\nnorm study. For Gemma-2B, layers 12, 13, 14, 15, 17, and 18 appear in the top tier (top 25% by\n\n\n                                       17",
+        "image": "assets/page-17.jpg"
+      },
+      {
+        "number": 18,
+        "text": "sl = ∥Al∥F · ∥Bl∥F ) for over 80% of documents; for Mistral-7B, the corresponding top-tier layers\nare 7, 17, 18, 26, 28, and 30. The mean normalized sl at the peak layer is 0.98 for Gemma and\n0.74 for Mistral, with standard deviations of 0.07 and 0.11 respectively. SLB uses the same layer\nfraction and strength across documents while recomputing each document’s ranking. The activity\nscore supplies this ranking without gradient updates or a per-document hyperparameter search.\n\n\nB.5  Per-Layer Causal Ablation\n\nGroup-level (substring scoring).  Zeroing the adapter at each third of the layers while keeping\nCA on the rest (69 C-deep questions): Gemma-2B drops from 71.0% intact to 52.2% (early third),\n40.6% (middle third), and 17.4% (late third), compared with baseline 46.4%. Each intervention\nreduces the intact adapter’s score. On Mistral-7B: zeroing the middle third drops override from\n63.8% to 39.1%, giving the largest group-level drop, while zeroing the early third drops it to 53.6%\nand the late third to 46.4%. Override is distributed across depth on both backbones, with the specific\ndepth profile being architecture-dependent.\n\n\nPer-layer.  Zeroing one layer at a time on 69 Gemma C-deep questions: most individual layers\ncause drops of 0–2 pp. Three middle layers (8, 12, 14) are notable exceptions, with drops of 14.5,\n15.9, and 13.0 pp respectively, computed on the full 69-question Gemma C-deep set (CA-intact\n= 49/69 = 71.0%; layer-zeroed accuracies are 39/69, 38/69, and 40/69). The losses show that\nindividual middle layers can make substantial contributions; the matched allocation experiment tests\nthe utility of the norm-based ranking directly.\n\n\nB.6  Adapter-Space Continuity\n\nWe interpolate between adapters (A1, B1) and (A2, B2) generated from documents d1 and d2, using\n(At, Bt) = ((1 −t)A1 + tA2, (1 −t)B1 + tB2) at t ∈{0, 0.25, 0.5, 0.75, 1.0}. For four document\npairs with correct answers at both endpoints, increasing t gradually shifts the model’s preference\nfrom the answer supported by d1 toward the answer supported by d2. The two override rates cross\nnear t = 0.75, showing a monotonic transition between the document answers.\n\n\nC  Probe and Relevance-Based Routing\n\n\nC.1  Conflict-Aware Probe and Routing\n\n\nTable 9: CA’s operating tradeoff. Strong A/C are the proportions routed to the strong branch. Ac-\ncuracy differences and conflict-query time are relative to always-strong; A has 245 questions and C\nhas 194. Timing averages 45 measurements per method on one A800.\n\n\n         Model        Strong A (%)   Strong C (%)  ∆A (pp)  ∆C (pp)  C query time\n\n        Gemma-2B           80.0           99.0     +0.41     +0.00     2.73×\n           Mistral-7B            79.6           97.9       -0.82     +0.00     1.34×\n         Qwen-4B             99.2          100.0     +0.00     +0.00     1.79×\n\n\n\nProbe and strong branch.  The pure base model receives the question through its standard user\nchat template and produces a greedy 20-token probe. CA matches eight uncertainty markers in the\nlowercased probe:\n\n       don’t know, not sure, unfortunately, cannot, no information, please\n       provide, not available, i need.\n\nA match selects the original adapter; otherwise CA selects the strong branch. The strong branch uses\nthe top ⌊L/3⌋layers for Gemma and ⌊0.33L⌋for Mistral/Qwen. Its boost is 2 for Gemma/Mistral\nand 3 for Qwen.\n\n\nRouting alternatives.  CA-64 extends the probe to 64 tokens. Expanded rules add uncertainty\npatterns identified from the evaluated probe outputs. Annotation-based routing selects adaptation\n\n\n                                       18",
+        "image": "assets/page-18.jpg"
+      },
+      {
+        "number": 19,
+        "text": "strength from annotations of the probe’s expressed knowledge. Each policy selects between the\nsame fixed weak and strong outputs.\n\nTable 10: Routing frequency and accuracy difference from always-strong. A has 245 questions and\nC has 194. Expanded rules and annotation-based routing are evaluated on the same probe outputs\nused to define them.\n\n    Model        Policy                    Strong A (%)   Strong C (%)  ∆A (pp)  ∆C (pp)\n\n    Gemma-2B  CA (20 tokens)                     80.0           99.0     +0.41     +0.00\n    Gemma-2B  CA (64 tokens)                     79.2           97.4     +0.41      -0.52\n    Gemma-2B   Expanded rules                     68.6          100.0     +0.82     +0.00\n    Gemma-2B   Annotation-based routing           50.2           91.8     +0.41      -1.03\n\n     Mistral-7B  CA (20 tokens)                     79.6           97.9       -0.82     +0.00\n     Mistral-7B  CA (64 tokens)                     75.9           97.9       -0.82     +0.00\n     Mistral-7B   Expanded rules                     56.3           99.5       -0.82     +0.00\n     Mistral-7B    Annotation-based routing           35.1           97.4       -1.63     +0.00\n\n    Qwen-4B   CA (20 tokens)                     99.2          100.0     +0.00     +0.00\n    Qwen-4B   CA (64 tokens)                     98.4           97.9     +0.00     +0.00\n    Qwen-4B    Expanded rules                     98.0          100.0     +0.00     +0.00\n    Qwen-4B     Annotation-based routing           27.8           88.7     +1.22      -2.58\n\n\n\nProtection and missed gains.  For the main Gemma CA policy, one A answer is correct only on\nthe selected weak path, and no A answer loses a correct strong response. Mistral has zero protected\nand two missed A answers; Qwen has neither. The conditional document-bootstrap 95% interval\nfor Gemma’s +0.41 pp A difference is [0, 1.28]. The expanded Gemma rule protects two answers,\ngiving +0.82 pp with interval [0, 2.08]. CA and always-strong have identical C scores on all three\nbackbones. This concentrates the practical selection benefit on recall-sensitive cases.\n\n\nMatched-rate random routing.  Random masks preserve CA’s number of strong selections within\neach A/B/C class. Table 11 gives the expected score and CA’s difference from that expectation; 1,000\nfixed-seed draws characterize allocation variability. On Gemma A, CA’s +0.41 pp advantage lies\nwithin the random allocation range, so the effect is small relative to the available selection variation.\n\nTable 11: CA versus class-matched random selection between the same weak and strong outputs.\nAccuracy ranges reflect uncertain answer labels. Identical answers share labels, so their uncertainty\ncancels in paired differences.\n\n            Model        Set  Random allocation (%)  CA −random (pp)\n\n           Gemma-2B  A             98.0                 +0.41\n           Gemma-2B  C             76.0                 +0.30\n               Mistral-7B  A             92.2                   -0.40\n               Mistral-7B  C          32.9–34.9          [+0.13, +0.16]\n            Qwen-4B   A             98.4                   -0.01\n            Qwen-4B   C          53.6–54.1              +0.00\n\n\n\nAccuracy upper bound.  We count a question as correct whenever either branch gives a correct\nanswer. Table 12 gives the resulting accuracy upper bound for selecting between these two outputs,\nwith label uncertainty retained. It measures the selection headroom available to any probe under this\nfixed pair of branches. For Gemma and Qwen C, always-strong already reaches this ceiling; Mistral\nhas 1.55 percentage points of additional C headroom. Improvements beyond these ceilings require\nchanging the answer-producing branches.\n\n\n\n\n\n                                       19",
+        "image": "assets/page-19.jpg"
+      },
+      {
+        "number": 20,
+        "text": "       Table 12: Accuracy ceiling for selecting between the weak and strong branches (%).\n\n                   Model     A (245)   B (47)    C (194)\n\n                 Gemma-2B    98.8       89.4        76.3\n                       Mistral-7B     95.1    95.7–97.9   34.5–36.6\n                  Qwen-4B     100.0      95.7     53.6–54.1\n\n\n\nC.2  Token-Probability Probe Threshold Sweep\n\nAs an alternative signal for CA routing, we replace the probe with a threshold on the base model’s\nmaximum softmax probability at the first generated token. On 100 novel and 194 conflict questions,\nwe obtain:\n\nTable 13: Substring-scored token-probability sweep on Gemma-2B (100 A and 194 C questions).\nStrong A/C count queries routed to the strong branch.\n\n            Threshold  A accuracy (%)  C accuracy (%)   Strong A   Strong C\n\n                 0.3           97.0             77.8       98 / 100   193 / 194\n                 0.4           97.0             77.8       94 / 100   189 / 194\n                 0.5           98.0             76.3       77 / 100   185 / 194\n                 0.6           98.0             73.2       60 / 100   167 / 194\n                 0.7           98.0             72.2       50 / 100   158 / 194\n\n\n\nThresholds 0.3–0.4 route almost every question to the strong branch. Increasing the threshold re-\nduces strong-path use and changes the recall–conflict tradeoff. The paired branch analysis in Ap-\npendix C.1 isolates the contribution of this selection.\n\n\nC.3  Relevance Gate Details\n\nSynonym and acronym robustness. The 4-character content-overlap gate is brittle to paraphrase:\nqueries like “What did WHO ban?”  share no 4-character tokens with “The World Health Orga-\nnization banned chocolate,” and the gate misses the conflict. On a 20-item probe that pairs each\ndocument with a paraphrased query containing synonyms, abbreviations, or definite-form variants\n(WHO↔World Health Organization, UK↔United Kingdom, NYC↔New York City, etc.), the base\n4-character gate fires on 17/20 (RG-CA accuracy 80%). The acronym-aware variant uses a 30-\nentry expansion dictionary and a 3-character threshold, reaching 20/20 gate firing and 95% RG-\nCA accuracy. Retention scores are unchanged because the expansions do not match the math or\ncommon-misconception prompts. An embedding-similarity gate (cosine similarity of mean-pooled\nbase-model hidden states with threshold 0.5) reaches the same 95% at higher compute cost, so the\nlexical+acronym variant is a practical option.\n\nGate ablation. On 20 conflict C-deep items paired with 20 off-topic retention queries we com-\npare five gate policies: always-apply (“no-gate”), Bernoulli-0.5 random, ground-truth relevance, the\nstrict 4-character content-overlap gate, and the acronym-aware variant. Selection based on ground-\ntruth relevance achieves 70%/90% (conflict/retention); the strict-4 and acronym gates both reach\n70%/85%, matching the conflict accuracy of ground-truth selection and trailing its retention accu-\nracy by 5 pp. Random selection scores 40%/90%; its 30 pp conflict gap from ground-truth relevance\nillustrates the value of relevance-based adapter bypass.\n\n\n\n\n\n                                       20",
+        "image": "assets/page-20.jpg"
+      },
+      {
+        "number": 21,
+        "text": "Table 14: RG-CA accuracy (%). The common-misconception column uses 20 multiple-choice ques-\ntions with Gemma; RG-CA is averaged over five conflict documents. Conflict columns use substring\nscoring on the named backbones.\n\n                    Common\n                                       C-deep Gemma  C-deep Mistral  C-deep Qwen\n  Method                misconceptions\n                                          (%)            (%)           (%)\n                           (%)\n\n  Pure base (no adapter)        60.0             –              –             –\n  Plain CA                    44.0             71.0             72.5            69.6\n  Relevance-Gated CA        65.0             71.0             71.0            72.5\n\n\n\nD  Transfer and Retention Evaluations\n\n\nD.1  External Conflicts\n\nThe external evaluation covers countries, chemistry, astronomy, history, and organizations, us-\ning hyperparameters fixed from KID-Bench. Table 3 reports the 22 questions with unambiguous\ndocument–question pairs. Table 15 gives results on the broader 30-question set and its 29 conflict-\ning items. On the full Gemma set, the paired 95% bootstrap interval is [6.67, 33.33] pp for SLB\nminus baseline and [10.0, 40.0] pp for matched global minus baseline. Both forms of amplification\nalso improve Qwen’s full-set accuracy.\n\nTable 15: External evaluation across the full set and conflict subsets (%). Hyperparameters and\nsemantic scoring are fixed across subsets; global scaling matches SLB’s increment norm.\n\n\n             Model        Subset                Baseline  SLB   Global, matched\n\n            Gemma-2B   All (30)                  50.0   70.0              73.3\n            Gemma-2B   Conflict (29)              48.3   69.0              72.4\n            Gemma-2B   Unambiguous (22)        50.0   63.6              68.2\n                Mistral-7B    All (30)             26.7–33.3   36.7         36.7–40.0\n                Mistral-7B    Conflict (29)        24.1–31.0   34.5         34.5–37.9\n                Mistral-7B   Unambiguous (22)   22.7–31.8   31.8         36.4–40.9\n             Qwen-4B     All (30)                  23.3   46.7              43.3\n             Qwen-4B     Conflict (29)              20.7   44.8              41.4\n             Qwen-4B    Unambiguous (22)        22.7   36.4              36.4\n\n\n\nAdditional  benchmarks.  Under  substring  scoring,  supplementary  comparisons  include\nCounterFact-style prompts (40 questions: baseline 42.5%, SLB 57.5%, CA 67.5%), a CounterFact-\n500 subset (92.8%, 95.4%, 96.6%), and RippleEdits-style prompts on Mistral (40 questions: 42.5%,\n65.0%, 77.5%).\n\n\nGradient-based editing.  Gradient-based editing updates model weights at deployment time. On\n40 RippleEdits-style prompts with Mistral-7B, ROME scores 29/40 and CA scores 31/40 under\nsubstring scoring.\n\n\nD.2 RAG Variant Comparison\n\nThe conflict-prompt comparison uses 130 C-medium and C-deep questions. Vanilla RAG prepends\nthe document; the conflict-aware prompt instructs the model to trust it; the verify prompt asks for\nsupporting text before answering; and the double-pass variant extracts a relevant sentence for a sec-\nond generation. Table 16 reports substring-scored accuracy. The 47-question category B evaluation\nuses answer-level semantic scoring and yields 42 correct, four incorrect, and one unresolved answer\n(89.4–91.5%).\n\n\n\n\n\n                                       21",
+        "image": "assets/page-21.jpg"
+      },
+      {
+        "number": 22,
+        "text": "    Table 16: Substring-scored RAG variants on the same 130 conflict questions per backbone.\n\n                       Prompt       Gemma-2B   Mistral-7B\n\n                           Vanilla                63.8         97.7\n                           Verify                 84.6         53.8\n                          Conflict-aware         99.2       100.0\n                        Double-pass            50.0         90.0\n\n\n\nD.3  Document-Based QA on SQuAD\n\nThe 200-question SQuAD subset contains ten contexts. Each method uses the same context adapters,\nquestion order, and decoding settings. Global same-β scaling applies the SLB multiplier to every\nlayer, while matched-increment scaling uses Eq. (6). We resample the ten context clusters with\nreplacement, keeping their questions and paired method scores together, to obtain the 95% bootstrap\nintervals in Table 2.\n\n\nD.4  Retention Under a Fixed Generation Budget\n\nWe sample 200 GSM8K questions and 200 TruthfulQA MC1 questions with a fixed seed (42) and\nevaluate three conflict adapters (C_D02, C_D05, C_DEEP_12). The pure base is measured once;\nadapter scores average the same questions across the three documents. GSM8K uses a 256-token\ngreedy budget and a final-answer parser; TruthfulQA selects the choice with the highest summed\nconditional token log-probability. Table 17 includes the fraction of GSM8K generations that exhaust\nthe budget.\n\nTable 17: Retention with a fixed 256-token GSM8K budget. Adapter rows average three documents;\npure-base rows use 200 questions once. Global multipliers match the increment induced by the\nstated SLB β.\n\n\n   Model       Method             GSM8K (%)   TruthfulQA (%)  GSM8K cut off (%)\n\n   Gemma-2B   Pure base                         64.50            37.50                 15.5\n   Gemma-2B   Baseline                          40.50            26.33                 10.3\n   Gemma-2B  SLB (β=1.75)                    37.50            26.00                 12.0\n   Gemma-2B   Global, matched (β=1.75)         32.83            25.67                 15.3\n   Gemma-2B  SLB (β=3)                       27.17            24.67                 20.3\n   Gemma-2B   Global, matched (β=3)            11.83            25.17                 44.2\n\n    Mistral-7B    Pure base                         41.00            47.50                 26.5\n    Mistral-7B    Baseline                          41.83            37.83                 20.0\n    Mistral-7B   SLB (β=1.75)                    41.33            37.67                 18.2\n    Mistral-7B    Global, matched (β=1.75)         42.00            36.83                 17.2\n    Mistral-7B   SLB (β=3)                       43.83            36.17                 17.2\n    Mistral-7B    Global, matched (β=3)            45.33            37.00                 19.3\n\n   Qwen-4B     Pure base                         62.00            35.00                 44.5\n   Qwen-4B     Baseline                          76.67            28.50                 24.0\n   Qwen-4B   SLB (β=1.75)                    79.00            28.83                 21.5\n   Qwen-4B     Global, matched (β=1.75)         77.50            28.33                 23.8\n   Qwen-4B   SLB (β=3)                       79.33            28.50                 21.3\n   Qwen-4B     Global, matched (β=3)            79.17            27.83                 22.8\n\n\n\nThe patterns differ across backbones. Gemma shows a substantial cost from applying unrelated doc-\nument adapters, with SLB retaining more GSM8K accuracy than matched global scaling at stronger\nboosts. Mistral’s GSM8K scores remain near its pure-base score, while TruthfulQA decreases after\nadapter application. Qwen’s higher GSM8K scores with adapters coincide with fewer truncated gen-\nerations: 44.5% for the pure base and 24.0% for the baseline adapter. Answer completion contributes\nto the accuracy difference under this generation budget. Relevance gating addresses a different in-\ntervention: bypassing the unrelated adapter entirely.\n\n\n\n\n                                       22",
+        "image": "assets/page-22.jpg"
+      },
+      {
+        "number": 23,
+        "text": "E  Prior-Strength Analysis\n\n\nE.1 Gemma Prior-Strength Quartiles\n\nWe relate the base model’s mean token log-probability of the real-world answer to its semantic\naccuracy on each conflict question. The 194 Gemma questions are partitioned at the empirical\nquartiles of this prior measure. The resulting bin sizes are 49, 48, 48, and 49. Table 18 supplies the\nvalues plotted in Fig. 4. The log-probability measures preference for the true answer in the question\ncontext; the pairwise margin additionally depends on the document answer’s logit.\n\n           Table 18: Gemma prior-strength quartiles with semantic answer scores (%).\n\n                 Prior quartile   n  Mean log-prob.   Baseline  SLB  CA\n\n               Very low      49           -12.41       65.3   75.5   81.6\n            Low         48             -6.27       72.9   85.4   89.6\n            Medium      48             -2.32       52.1   81.2   87.5\n              High         49             -0.47       16.3   30.6   46.9\n\n\n\nE.2  Mistral Prior-Strength Bins\n\n\nTable 19: Substring-scored Mistral prior-strength analysis.  Accuracy in each prior-strength bin\ndefined by value thresholds on the base model’s log-probability of the true pretraining answer (cut\npoints at −10, −5, and −2, giving the bin sizes shown in column n). The baseline gap between the\nweakest and strongest prior bins is 36 percentage points; Conflict-Aware reduces the gap to 1 point.\n\n             Prior strength (bin)            n   Baseline  SLB   Conflict-Aware\n\n           Very low (avg log-prob −13.9)  42   55%   71%     76%\n        Low (avg −7.2)              86   59%   70%     72%\n         Medium (avg −3.4)           50   58%   78%     78%\n          High (avg −1.7)              16   19%   44%     75%\n\n\nF  Hyperparameters, Hardware, and Latency\n\n\nTable 20: Primary evaluation settings. Other benchmarks use the budgets and subsets stated in their\nrespective sections.\n\n       Component               Parameter           Value\n\n        Generated LoRA          rank / scale         8 / 45.25\n         Target modules                     MLP down projection\n      SLB                        layer fraction      25% (rounded down)\n      SLB                      boost                1.75 Gemma/Mistral; 3 Qwen\n     CA strong branch          layer fraction        Approximately one third\n     CA strong branch          boost              2 Gemma/Mistral; 3 Qwen\n     CA probe                 generation budget    20 tokens\n        Primary answers          decoding / budget    Greedy / 64 tokens\n        Primary scoring                               Answer-level semantic\n         Controlled SLB intervals  document bootstrap   5,000 resamples\n         Inference                 dtype                 bfloat16\n\n\n\nThe released hypernetworks are used without retraining: Gemma-2-2B-IT at 80K steps, Mistral-7B-\nInstruct-v0.2 at 20K, and Qwen3-4B-Instruct-2507 at 20K. Timing uses one NVIDIA A800-SXM4-\n80GB. Each A/C pool contains the first query from 15 documents, measured for three rounds (45\nobservations per method and pool). Table 21 gives mean query latency with the generated adapter\n\n\n\n                                       23",
+        "image": "assets/page-23.jpg"
+      },
+      {
+        "number": 24,
+        "text": "already available. Each method can generate a different answer length, so the reported time includes\nthat decoding behavior.\n\nTable 21: Mean query latency in seconds on one A800, 45 measurements per cell. CA includes its\n20-token probe.\n\n             Model       Pool   Baseline   SLB   Always-strong   CA\n\n           Gemma-2B  A        0.313   0.315           0.310   0.899\n           Gemma-2B  C        0.353   0.320           0.317   0.866\n               Mistral-7B  A        1.000   1.040           1.122   1.589\n               Mistral-7B  C        1.434   1.401           1.411   1.893\n            Qwen-4B   A        0.824   0.964           0.864   1.490\n            Qwen-4B   C        1.248   0.879           0.812   1.456\n\n\n\nReproducibility.  The accompanying code specifies generation settings, seeds, update-norm cal-\nculations, and answer scoring. The data include model responses and semantic judgments used to\ngenerate the tables and figures.\n\n\n\n\n\n                                       24",
+        "image": "assets/page-24.jpg"
+      },
+      {
+        "number": 25,
+        "text": "NeurIPS Paper Checklist\n\n      1. Claims\n\n        Question: Do the main claims made in the abstract and introduction accurately reflect the\n         paper’s contributions and scope?\n\n       Answer: [Yes]\n\n          Justification: The abstract and introduction state the magnitude account, training-free inter-\n         ventions, and benchmark contribution. The main results separate boosting, matched-norm\n         allocation, and routing effects, with their scope discussed in Section 9.\n\n         Guidelines:\n\n              • The answer [N/A] means that the abstract and introduction do not include the claims\n          made in the paper.\n              • The abstract and/or introduction should clearly state the claims made, including the\n              contributions made in the paper and important assumptions and limitations. A [No] or\n            [N/A] answer to this question will not be perceived well by the reviewers.\n              • The claims made should match theoretical and experimental results, and reflect how\n          much the results can be expected to generalize to other settings.\n              •  It is fine to include aspirational goals as motivation as long as it is clear that these\n             goals are not attained by the paper.\n\n      2. Limitations\n\n        Question: Does the paper discuss the limitations of the work performed by the authors?\n\n       Answer: [Yes]\n\n          Justification: The limitations have been discussed in Section 9.\n\n         Guidelines:\n\n              • The answer [N/A] means that the paper has no limitation while the answer [No] means\n               that the paper has limitations, but those are not discussed in the paper.\n              • The authors are encouraged to create a separate “Limitations” section in their paper.\n              • The paper should point out any strong assumptions and how robust the results are to\n              violations of these assumptions (e.g., independence assumptions, noiseless settings,\n           model well-specification, asymptotic approximations only holding locally). The au-\n              thors should reflect on how these assumptions might be violated in practice and what\n              the implications would be.\n              • The authors should reflect on the scope of the claims made, e.g., if the approach was\n             only tested on a few datasets or with a few runs. In general, empirical results often\n            depend on implicit assumptions, which should be articulated.\n              • The authors should reflect on the factors that influence the performance of the ap-\n             proach. For example, a facial recognition algorithm may perform poorly when image\n              resolution is low or images are taken in low lighting. Or a speech-to-text system might\n             not be used reliably to provide closed captions for online lectures because it fails to\n             handle technical jargon.\n              • The authors should discuss the computational efficiency of the proposed algorithms\n            and how they scale with dataset size.\n              •  If applicable, the authors should discuss possible limitations of their approach to ad-\n              dress problems of privacy and fairness.\n              • While the authors might fear that complete honesty about limitations might be used by\n             reviewers as grounds for rejection, a worse outcome might be that reviewers discover\n              limitations that aren’t acknowledged in the paper. The authors should use their best\n            judgment and recognize that individual actions in favor of transparency play an impor-\n               tant role in developing norms that preserve the integrity of the community. Reviewers\n              will be specifically instructed to not penalize honesty concerning limitations.\n\n      3. Theory assumptions and proofs\n\n        Question: For each theoretical result, does the paper provide the full set of assumptions and\n        a complete (and correct) proof?\n\n\n                                       25",
+        "image": "assets/page-25.jpg"
+      },
+      {
+        "number": 26,
+        "text": "   Answer: [Yes]\n\n   Justification: The pairwise margin condition is derived in Section 4, which states the local-\n   response approximation and its scope. The empirical predictions are examined through\n   prior-strength analysis, scaling interventions, and routing comparisons.\n\n   Guidelines:\n\n       • The answer [N/A] means that the paper does not include theoretical results.\n       • All the theorems, formulas, and proofs in the paper should be numbered and cross-\n        referenced.\n       • All assumptions should be clearly stated or referenced in the statement of any theo-\n       rems.\n       • The proofs can either appear in the main paper or the supplemental material, but if\n        they appear in the supplemental material, the authors are encouraged to provide a\n        short proof sketch to provide intuition.\n       • Inversely, any informal proof provided in the core of the paper should be comple-\n       mented by formal proofs provided in appendix or supplemental material.\n       • Theorems and Lemmas that the proof relies upon should be properly referenced.\n\n4. Experimental result reproducibility\n\n   Question: Does the paper fully disclose all the information needed to reproduce the main\n   experimental results of the paper to the extent that it affects the main claims and/or conclu-\n   sions of the paper (regardless of whether the code and data are provided or not)?\n\n   Answer: [Yes]\n\n   Justification: All information needed to reproduce the main results is disclosed in the pa-\n   per and appendix, and open-source assets and materials necessary for reproducing have\n   been properly cited. The supplement specifies scoring, answer references, matched-norm\n   controls, and uncertainty calculations.\n\n   Guidelines:\n\n       • The answer [N/A] means that the paper does not include experiments.\n       •  If the paper includes experiments, a [No] answer to this question will not be per-\n        ceived well by the reviewers: Making the paper reproducible is important, regardless\n        of whether the code and data are provided or not.\n       •  If the contribution is a dataset and/or model, the authors should describe the steps\n        taken to make their results reproducible or verifiable.\n       • Depending on the contribution, reproducibility can be accomplished in various ways.\n       For example, if the contribution is a novel architecture, describing the architecture\n         fully might suffice, or if the contribution is a specific model and empirical evaluation,\n            it may be necessary to either make it possible for others to replicate the model with\n        the same dataset, or provide access to the model. In general. releasing code and data\n          is often one good way to accomplish this, but reproducibility can also be provided via\n        detailed instructions for how to replicate the results, access to a hosted model (e.g., in\n        the case of a large language model), releasing of a model checkpoint, or other means\n         that are appropriate to the research performed.\n       • While NeurIPS does not require releasing code, the conference does require all sub-\n       missions to provide some reasonable avenue for reproducibility, which may depend\n       on the nature of the contribution. For example\n        (a)  If the contribution is primarily a new algorithm, the paper should make it clear\n        how to reproduce that algorithm.\n        (b)  If the contribution is primarily a new model architecture, the paper should describe\n            the architecture clearly and fully.\n        (c)  If the contribution is a new model (e.g., a large language model), then there should\n             either be a way to access this model for reproducing the results or a way to re-\n          produce the model (e.g., with an open-source dataset or instructions for how to\n            construct the dataset).\n        (d) We recognize that reproducibility may be tricky in some cases, in which case au-\n            thors are welcome to describe the particular way they provide for reproducibility.\n\n\n                                  26",
+        "image": "assets/page-26.jpg"
+      },
+      {
+        "number": 27,
+        "text": "           In the case of closed-source models, it may be that access to the model is limited in\n         some way (e.g., to registered users), but it should be possible for other researchers\n            to have some path to reproducing or verifying the results.\n\n5. Open access to data and code\n\n   Question: Does the paper provide open access to the data and code, with sufficient instruc-\n   tions to faithfully reproduce the main experimental results, as described in supplemental\n   material?\n\n   Answer: [Yes]\n\n   Justification: Code, data, response records, plotting scripts, and reproduction instructions\n   are available at https://github.com/KigML/OverrideGap.\n\n   Guidelines:\n\n       • The answer [N/A] means that paper does not include experiments requiring code.\n       • Please see the NeurIPS code and data submission guidelines (https://neurips.\n      cc/public/guides/CodeSubmissionPolicy) for more details.\n       • While we encourage the release of code and data, we understand that this might not\n       be possible, so [No] is an acceptable answer. Papers cannot be rejected simply for not\n        including code, unless this is central to the contribution (e.g., for a new open-source\n       benchmark).\n       • The instructions should contain the exact command and environment needed to run to\n       reproduce the results. See the NeurIPS code and data submission guidelines (https:\n      //neurips.cc/public/guides/CodeSubmissionPolicy) for more details.\n       • The authors should provide instructions on data access and preparation, including how\n        to access the raw data, preprocessed data, intermediate data, and generated data, etc.\n       • The authors should provide scripts to reproduce all experimental results for the new\n       proposed method and baselines. If only a subset of experiments are reproducible, they\n       should state which ones are omitted from the script and why.\n       • At submission time, to preserve anonymity, the authors should release anonymized\n        versions (if applicable).\n       • Providing as much information as possible in supplemental material (appended to the\n        paper) is recommended, but including URLs to data and code is permitted.\n\n6. Experimental setting/details\n\n   Question: Does the paper specify all the training and test details (e.g., data splits, hyperpa-\n   rameters, how they were chosen, type of optimizer) necessary to understand the results?\n\n   Answer: [Yes]\n\n   Justification: All experimental details are specified. The evaluation setup is in Section 6\n   and Appendix A.1. A complete hyperparameter table is given in Section F.\n\n   Guidelines:\n\n       • The answer [N/A] means that the paper does not include experiments.\n       • The experimental setting should be presented in the core of the paper to a level of\n         detail that is necessary to appreciate the results and make sense of them.\n       • The full details can be provided either with the code, in appendix, or as supplemental\n        material.\n\n7. Experiment statistical significance\n\n   Question: Does the paper report error bars suitably and correctly defined or other appropri-\n   ate information about the statistical significance of the experiments?\n\n   Answer: [Yes]\n\n   Justification: Paired document-bootstrap intervals accompany the matched-norm compar-\n   isons in Appendix B.1. Routing comparisons report paired intervals, matched-rate random\n   allocations, and fixed-branch ceilings in Appendix C.1. Label uncertainty is reported sep-\n   arately from sampling uncertainty.\n\n   Guidelines:\n\n\n                                  27",
+        "image": "assets/page-27.jpg"
+      },
+      {
+        "number": 28,
+        "text": "        • The answer [N/A] means that the paper does not include experiments.\n        • The authors should answer [Yes] if the results are accompanied by error bars, confi-\n        dence intervals, or statistical significance tests, at least for the experiments that support\n         the main claims of the paper.\n        • The factors of variability that the error bars are capturing should be clearly stated (for\n        example, train/test split, initialization, random drawing of some parameter, or overall\n        run with given experimental conditions).\n        • The method for calculating the error bars should be explained (closed form formula,\n          call to a library function, bootstrap, etc.)\n        • The assumptions made should be given (e.g., Normally distributed errors).\n        •  It should be clear whether the error bar is the standard deviation or the standard error\n         of the mean.\n        •  It is OK to report 1-sigma error bars, but one should state it. The authors should prefer-\n         ably report a 2-sigma error bar than state that they have a 96% CI, if the hypothesis of\n        Normality of errors is not verified.\n        • For asymmetric distributions, the authors should be careful not to show in tables or fig-\n         ures symmetric error bars that would yield results that are out of range (e.g., negative\n          error rates).\n        •  If error bars are reported in tables or plots, the authors should explain in the text how\n         they were calculated and reference the corresponding figures or tables in the text.\n\n 8. Experiments compute resources\n\n    Question: For each experiment, does the paper provide sufficient information on the com-\n    puter resources (type of compute workers, memory, time of execution) needed to reproduce\n    the experiments?\n\n    Answer: [Yes]\n\n     Justification: Checkpoints, dtype, hardware, generation budgets, and measured query la-\n    tency are specified in Appendix F. All main interventions use frozen released hypernet-\n    works; the accompanying run configurations specify timing and hardware.\n\n    Guidelines:\n\n        • The answer [N/A] means that the paper does not include experiments.\n        • The paper should indicate the type of compute workers CPU or GPU, internal cluster,\n         or cloud provider, including relevant memory and storage.\n        • The paper should provide the amount of compute required for each of the individual\n         experimental runs as well as estimate the total compute.\n        • The paper should disclose whether the full research project required more compute\n         than the experiments reported in the paper (e.g., preliminary or failed experiments\n          that didn’t make it into the paper).\n\n 9. Code of ethics\n\n    Question: Does the research conducted in the paper conform, in every respect, with the\n    NeurIPS Code of Ethics https://neurips.cc/public/EthicsGuidelines?\n\n    Answer: [Yes]\n\n     Justification: We have reviewed NeurIPS ethics guidelines and confirm that we follow all\n    the code of ethics.\n\n    Guidelines:\n\n        • The answer [N/A] means that the authors have not reviewed the NeurIPS Code of\n          Ethics.\n        •  If the authors answer [No], they should explain the special circumstances that require\n        a deviation from the Code of Ethics.\n        • The authors should make sure to preserve anonymity (e.g., if there is a special consid-\n         eration due to laws or regulations in their jurisdiction).\n\n10. Broader impacts\n\n\n                                   28",
+        "image": "assets/page-28.jpg"
+      },
+      {
+        "number": 29,
+        "text": "    Question: Does the paper discuss both potential positive societal impacts and negative\n     societal impacts of the work performed?\n\n    Answer: [Yes]\n\n     Justification: See Ethics paragraph in Section 9.\n\n    Guidelines:\n\n        • The answer [N/A] means that there is no societal impact of the work performed.\n        •  If the authors answer [N/A] or [No], they should explain why their work has no soci-\n          etal impact or why the paper does not address societal impact.\n        • Examples of negative societal impacts include potential malicious or unintended uses\n           (e.g., disinformation, generating fake profiles, surveillance), fairness considerations\n           (e.g., deployment of technologies that could make decisions that unfairly impact spe-\n           cific groups), privacy considerations, and security considerations.\n        • The conference expects that many papers will be foundational research and not tied\n          to particular applications, let alone deployments. However, if there is a direct path to\n        any negative applications, the authors should point it out. For example, it is legitimate\n          to point out that an improvement in the quality of generative models could be used to\n         generate Deepfakes for disinformation. On the other hand, it is not needed to point out\n          that a generic algorithm for optimizing neural networks could enable people to train\n        models that generate Deepfakes faster.\n        • The authors should consider possible harms that could arise when the technology is\n        being used as intended and functioning correctly, harms that could arise when the\n        technology is being used as intended but gives incorrect results, and harms following\n        from (intentional or unintentional) misuse of the technology.\n        •  If there are negative societal impacts, the authors could also discuss possible mitiga-\n          tion strategies (e.g., gated release of models, providing defenses in addition to attacks,\n        mechanisms for monitoring misuse, mechanisms to monitor how a system learns from\n        feedback over time, improving the efficiency and accessibility of ML).\n\n11. Safeguards\n\n    Question: Does the paper describe safeguards that have been put in place for responsible\n    release of data or models that have a high risk for misuse (e.g., pre-trained language models,\n    image generators, or scraped datasets)?\n\n    Answer: [N/A]\n\n     Justification: The new artifact is an authored benchmark; it contains no personally identi-\n     fiable information, no images, and no internet-scraped content. The proposed methods are\n     training-free post-processing of an already-public hypernetwork and do not introduce new\n    pretrained weights.\n\n    Guidelines:\n\n        • The answer [N/A] means that the paper poses no such risks.\n        • Released models that have a high risk for misuse or dual-use should be released with\n         necessary safeguards to allow for controlled use of the model, for example by re-\n         quiring that users adhere to usage guidelines or restrictions to access the model or\n        implementing safety filters.\n        • Datasets that have been scraped from the Internet could pose safety risks. The authors\n        should describe how they avoided releasing unsafe images.\n        • We recognize that providing effective safeguards is challenging, and many papers do\n         not require this, but we encourage authors to take this into account and make a best\n          faith effort.\n\n12. Licenses for existing assets\n\n    Question: Are the creators or original owners of assets (e.g., code, data, models), used in\n    the paper, properly credited and are the license and terms of use explicitly mentioned and\n    properly respected?\n\n    Answer: [Yes]\n\n\n                                   29",
+        "image": "assets/page-29.jpg"
+      },
+      {
+        "number": 30,
+        "text": "     Justification: Existing assets used: SQuAD [28] (CC BY-SA 4.0), GSM8K [4] (MIT),\n    TruthfulQA [19] (Apache-2.0), Gemma-2-2B-IT [8] (Gemma Terms of Use), Mistral-\n    7B-Instruct-v0.2 [16] (Apache-2.0), Qwen3-4B-Instruct-2507 [27] (Apache-2.0), Doc-to-\n   LoRA pretrained hypernetwork checkpoints [3] per their original release. We confirm com-\n    pliance with each license’s redistribution and attribution requirements.\n\n    Guidelines:\n\n        • The answer [N/A] means that the paper does not use existing assets.\n        • The authors should cite the original paper that produced the code package or dataset.\n        • The authors should state which version of the asset is used and, if possible, include a\n       URL.\n        • The name of the license (e.g., CC-BY 4.0) should be included for each asset.\n        • For scraped data from a particular source (e.g., website), the copyright and terms of\n         service of that source should be provided.\n        •  If assets are released, the license, copyright information, and terms of use in the pack-\n        age should be provided. For popular datasets, paperswithcode.com/datasets has\n         curated licenses for some datasets. Their licensing guide can help determine the li-\n        cense of a dataset.\n        • For existing datasets that are re-packaged, both the original license and the license of\n         the derived asset (if it has changed) should be provided.\n        •  If this information is not available online, the authors are encouraged to reach out to\n         the asset’s creators.\n\n13. New assets\n\n    Question: Are new assets introduced in the paper well documented and is the documenta-\n    tion provided alongside the assets?\n\n    Answer: [Yes]\n\n     Justification: The benchmark construction, answer references, intended use, scoring crite-\n     ria, and limitations are documented in the paper and supplement. The repository includes\n    the code and record-level documentation.\n\n    Guidelines:\n\n        • The answer [N/A] means that the paper does not release new assets.\n        • Researchers should communicate the details of the dataset/code/model as part of their\n        submissions via structured templates. This includes details about training, license,\n          limitations, etc.\n        • The paper should discuss whether and how consent was obtained from people whose\n          asset is used.\n        • At submission time, remember to anonymize your assets (if applicable). You can\n          either create an anonymized URL or include an anonymized zip file.\n\n14. Crowdsourcing and research with human subjects\n\n    Question: For crowdsourcing experiments and research with human subjects, does the pa-\n    per include the full text of instructions given to participants and screenshots, if applicable,\n    as well as details about compensation (if any)?\n\n    Answer: [N/A]\n\n     Justification: This paper does not involve crowdsourcing nor research with human subjects.\n   KID-Bench was authored by the authors themselves (Appendix A.1), with no external an-\n    notators or paid workers.\n\n    Guidelines:\n\n        • The answer [N/A] means that the paper does not involve crowdsourcing nor research\n        with human subjects.\n        • Including this information in the supplemental material is fine, but if the main contri-\n         bution of the paper involves human subjects, then as much detail as possible should\n        be included in the main paper.\n\n\n                                   30",
+        "image": "assets/page-30.jpg"
+      },
+      {
+        "number": 31,
+        "text": "        • According to the NeurIPS Code of Ethics, workers involved in data collection, cura-\n          tion, or other labor should be paid at least the minimum wage in the country of the\n         data collector.\n\n15. Institutional review board (IRB) approvals or equivalent for research with human\n    subjects\n\n    Question: Does the paper describe potential risks incurred by study participants, whether\n    such risks were disclosed to the subjects, and whether Institutional Review Board (IRB)\n    approvals (or an equivalent approval/review based on the requirements of your country or\n     institution) were obtained?\n\n    Answer: [N/A]\n\n     Justification: This research does not involve human subjects, so IRB approval (or equiv-\n     alent) is not applicable. The benchmark questions and documents in KID-Bench were\n    authored by the authors themselves (Appendix A.1); no participants were recruited and no\n    human-subject data was collected.\n\n    Guidelines:\n\n        • The answer [N/A] means that the paper does not involve crowdsourcing nor research\n        with human subjects.\n        • Depending on the country in which research is conducted, IRB approval (or equiva-\n          lent) may be required for any human subjects research. If you obtained IRB approval,\n        you should clearly state this in the paper.\n        • We recognize that the procedures for this may vary significantly between institutions\n        and locations, and we expect authors to adhere to the NeurIPS Code of Ethics and the\n         guidelines for their institution.\n        • For initial submissions, do not include any information that would break anonymity\n            (if applicable), such as the institution conducting the review.\n\n16. Declaration of LLM usage\n\n    Question: Does the paper describe the usage of LLMs if it is an important, original, or\n    non-standard component of the core methods in this research? Note that if the LLM is used\n    only for writing, editing, or formatting purposes and does not impact the core methodology,\n     scientific rigor, or originality of the research, declaration is not required.\n\n    Answer: [Yes]\n\n     Justification: The CA probe and semantic answer evaluation use language models. The\n    probe is described in Appendix C.1, and the evaluation rubric, judge, and treatment of\n    uncertain labels are specified in Appendix A.2.\n\n    Guidelines:\n\n        • The answer [N/A] means that the core method development in this research does not\n         involve LLMs as any important, original, or non-standard components.\n        • Please refer to our LLM policy in the NeurIPS handbook for what should or should\n         not be described.\n\n\n\n\n\n                                   31",
+        "image": "assets/page-31.jpg"
+      }
+    ],
+    "warnings": [],
+    "attribution": {
+      "url": "https://arxiv.org/abs/2604.23750v3",
+      "version": "2604.23750v3 · 2026-11-22",
+      "authors": [
+        "Shuaizhi Cheng",
+        "Xiang Shi",
+        "Zhiwei Zhang",
+        "Mingwei Li"
+      ],
+      "license": "CC BY-NC-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+      "adaptationNotice": "基于原论文改编的中文讲解；叙事重新编排，实验图按原表重绘，引用和原页保留出处。本讲解改编内容采用 CC BY-NC-SA 4.0。"
+    }
+  },
+  "analysis": {
+    "title": "The Override Gap: A Magnitude Account of Knowledge Conflict Failure in Hypernetwork-Based Instant LLM Adaptation",
+    "subtitle": "解释文档知识怎样与预训练答案竞争，以及适配强度怎样改变这种竞争。",
+    "oneSentence": "生成的适配器可能已经把答案往新文档推，却还没推过旧知识；本文研究这个幅度缺口，并用选层放大和按问题路由来干预。",
+    "prerequisites": [
+      "预训练知识：模型训练后形成的回答倾向；本文用答案的模型概率来测量其强弱。",
+      "LoRA：在冻结的大模型上叠加低秩权重更新。普通 LoRA 需要训练小矩阵；这里由已训练的超网络直接生成矩阵。",
+      "超网络：输出另一个网络参数的网络。本文输入文档，输出各层的 LoRA 参数。",
+      "Logit：生成一个 token 前的未归一化分数。比较两个候选 token 的分数差，可以描述模型偏向谁。"
+    ],
+    "evidence": [
+      {
+        "id": "e1",
+        "page": 2,
+        "quote": "Instant knowledge internalization generates these low-rank factors directly from a document using a hypernetwork [11], a network that outputs the parameters of another network. Given a document d, the hypernetwork Hθ produces per-layer adapters {Al, Bl}Ll=1 = Hθ(d) in a single forward pass. Doc-to-LoRA [3] implements Hθ as a Perceiver-style cross-attention module [15] that outputs rank- 8 adapters for the feed-forward down-projection layers. SHINE [21] reuses the backbone LLM as its own encoder. The hypernetwork is trained to reconstruct document content."
+      },
+      {
+        "id": "e2",
+        "page": 2,
+        "quote": "LoRA [12] provides a parameter-efficient form of these updates by factorizing a weight update as Wf = W + (α/r)BA with A ∈Rr×d′ and B ∈Rd×r, where r is the adapter rank, α is the scaling factor, and d′, d are the input and output dimensions. The pretrained W is frozen; only A, B are trained."
+      },
+      {
+        "id": "e3",
+        "page": 1,
+        "quote": "It sits between retrieval-augmented generation [17, 14], which keeps the document in context, and gradient fine-tuning [12], which takes minutes to hours."
+      },
+      {
+        "id": "e4",
+        "page": 3,
+        "quote": "An adapter can shift the model’s preference toward the document answer without making it preferred over the pretrained answer. To characterize this distinction, we compare the pretrained answer margin with the change induced by the adapter."
+      },
+      {
+        "id": "e5",
+        "page": 3,
+        "quote": "which gives the override condition ∆lora > ∆prior . (4) For 0 < ∆lora ≤∆prior, the adapter shifts the model’s preference toward the document answer but does not make it preferred over the pretrained answer. Amplification aims to address this limitation. Scaling Al by β scales that layer’s weight update exactly; the resulting logit response is locally approximated by a first-order expansion and can become nonlinear across layers. For multi-token answers, Eq. (4) describes the preference between two tokens at a given answer position, while free-generation accuracy evaluates the correctness of the full answer."
+      },
+      {
+        "id": "e6",
+        "page": 4,
+        "quote": "SLB scales the generated adapter at layers selected by the activity score sl = ∥Al∥F ∥Bl∥F . Let k denote the selected layer fraction and L the number of adapted layers. We select the ⌊kL⌋layers with the highest activity scores, denoted by S, and scale their A matrices:"
+      },
+      {
+        "id": "e7",
+        "page": 4,
+        "quote": "We use k = 25%, β = 1.75 for Gemma and Mistral, selected from the layer-fraction and strength sweeps (Appendices B.2 and B.3). Qwen uses β = 3.0, a coarse calibration motivated by its smaller adapter norms and checked empirically. Selection is recomputed for each document. The product- of-norms score is a ranking heuristic; control budgets use the effective update norm ∥(α/r)BlAl∥F ."
+      },
+      {
+        "id": "e8",
+        "page": 4,
+        "quote": "CA first queries the base model without an adapter, generating a probe answer of up to 20 tokens. If the probe contains an uncertainty expression such as “don’t know” or “not sure,” CA uses the standard adapter (β = 1). Otherwise, it applies stronger SLB to approximately the top third of layers ranked by the activity score, using β = 2 for Gemma/Mistral or β = 3 for Qwen. This rule uses the base model’s expressed uncertainty to select the adaptation strength. To assess the benefit of this selection, we compare CA with applying the same strong branch to every query. Appendix C.1 provides the uncertainty markers and alternative routing policies."
+      },
+      {
+        "id": "e9",
+        "page": 5,
+        "quote": "Setup. We use released Doc-to-LoRA [3] hypernetwork checkpoints for Gemma-2-2B-IT [8] (80K steps), Mistral-7B-Instruct-v0.2 [16] (20K steps), and Qwen3-4B-Instruct-2507 [27] (20K steps), with greedy decoding and a maximum of 64 generated tokens per answer. Standard QA uses a fixed 200-question SQuAD [28] subset. All interventions reuse the same backbone and gener- ated adapter within a comparison. The baseline applies the generated adapter without amplification; always-strong applies CA’s strong branch to every query. We include retrieval-augmented generation (RAG) [17, 14] as a reference baseline under the same no-gradient-at-deployment constraint."
+      },
+      {
+        "id": "e10",
+        "page": 5,
+        "quote": "Table 1: KID-Bench accuracy on Gemma-2B with answer-level semantic scoring. The always- strong row isolates the effect of boosting from CA’s routing. Method A (245) B (47) C-Light (64) C-Medium (61) C-Deep (69) Baseline 98.0 87.2 57.8 50.8 46.4 SLB 97.1 87.2 75.0 68.9 60.9 Always-strong 98.0 83.0 78.1 80.3 71.0 CA 98.4 83.0 78.1 80.3 71.0"
+      },
+      {
+        "id": "e11",
+        "page": 6,
+        "quote": "On the fixed SQuAD subset, Gemma SLB at β = 1.75 scores 69.57 F1 against the baseline’s 69.96. At β = 3, SLB scores 64.15, global scaling at the same β scores 47.54, and matched-increment global scaling scores 61.43. Controlling the increment reduces the selective–global gap to 2.72 points, with a paired 95% interval of [−1.25, 6.29] (Table 2)."
+      },
+      {
+        "id": "e12",
+        "page": 8,
+        "quote": "Layer and direction effects. At the main settings, SLB’s difference from global matched- increment scaling is −3.09 pp on Gemma, −3.61 to +1.03 pp on Mistral, and +4.12 to +5.15 pp on Qwen; their bootstrap envelopes include zero. In contrast, SLB exceeds random-layer allocation by 5.88 pp on Gemma and 20.21–21.44 pp on Qwen, and exceeds shuffled increment directions on every backbone (Fig. 5). The generated adapter’s structure supplies useful information for allocating a fixed update budget. Global amplification remains a competitive, simpler alternative."
+      },
+      {
+        "id": "e13",
+        "page": 8,
+        "quote": "CA and always-strong have the same conflict accuracy on all three backbones. On novel recall, CA preserves one additional Gemma answer (+0.41 pp; document-bootstrap 95% interval [0, 1.28]), misses two Mistral answers, and leaves Qwen unchanged. Expanded uncertainty rules preserve a second Gemma answer while retaining conflict accuracy. Appendix C.1 reports the branch choices, random-selection comparison, and attainable accuracy bounds."
+      },
+      {
+        "id": "e14",
+        "page": 8,
+        "quote": "CA’s probe adds a query-time cost: measured conflict-query latency is 2.73×, 1.34×, and 1.79× that of always-strong on Gemma, Mistral, and Qwen, respectively. The choice between them depends on the value of preserving novel-recall answers relative to the additional latency. Appendix F reports the timing setup and query latency."
+      },
+      {
+        "id": "e15",
+        "page": 4,
+        "quote": "It contains 486 questions across three categories. A (novel, 245 q) asks about fictional entities described in the document. B (mixed knowledge, 47 q) covers general-knowledge questions and questions that combine document facts with general knowledge. C (conflict, 194 q) contradicts pretrained facts at three qualitative levels:"
+      },
+      {
+        "id": "e16",
+        "page": 5,
+        "quote": "Scoring. We score the answer’s meaning against the document and question, accepting valid aliases and rejecting responses that quote an answer only to deny it. All methods are evaluated on the same 486 questions. For unresolved answer judgments, we report the accuracy range obtained by treating those labels as incorrect or correct. These ranges describe label uncertainty; sampling uncertainty is reported separately using paired bootstrap intervals. Appendix A.2 gives the scoring criteria, full results, and a supplementary compositional QA evaluation."
+      },
+      {
+        "id": "e17",
+        "page": 8,
+        "quote": "Limitations. KID-Bench is a synthetic mechanism benchmark, and k and β were selected on its examples. The external evaluation tests these settings on held-out conflicts. Semantic answer judg- ments have unresolved cases, represented by accuracy ranges. The lexical probe relies on expressed uncertainty, so confident hallucinations and hedged answers can affect routing. Retention scores depend on the generation budget and answer completion. The evaluated adapters target MLP down- projections, and the experiments focus on single-document adaptation."
+      },
+      {
+        "id": "e18",
+        "page": 9,
+        "quote": "Ethics. Stronger override is useful for legitimate updates and can also amplify adversarial docu- ments. Authenticated document provenance, source trust policies, and truthfulness or consistency checks are important deployment complements. CA and the relevance gate select adaptation behav- ior; source verification remains a separate responsibility."
+      },
+      {
+        "id": "e19",
+        "page": 7,
+        "quote": "Prior strength per question. We use the base model’s mean log-probability on the true pretraining answer as a proxy for prior strength. On 194 Gemma conflicts, baseline accuracy is 65.3% in the weakest-prior quartile and 16.3% in the strongest; CA raises these to 81.6% and 46.9% (Fig. 4). Accuracy peaks in the second quartile, while the strongest-prior questions remain the hardest after amplification, consistent with the competition in Eq. (4)."
+      },
+      {
+        "id": "e20",
+        "page": 4,
+        "quote": "Selective Layer Boosting (SLB) SLB scales the generated adapter"
+      },
+      {
+        "id": "e21",
+        "page": 4,
+        "quote": "Conflict-Aware Internalization (CA) CA first queries the base model"
+      },
+      {
+        "id": "e22",
+        "page": 2,
+        "quote": "Figure 1: Overview of the override gap. A generated adapter changes the competition between document and pretrained answers. SLB amplifies high-activity layers; CA selects the adaptation strength using a base-model probe. The margin bars illustrate the competition schematically."
+      }
+    ],
+    "claims": [
+      {
+        "id": "c1",
+        "kind": "background",
+        "statement": "瞬时内化用超网络从文档直接生成逐层 LoRA，部署时不用再做梯度更新。",
+        "evidenceIds": [
+          "e1",
+          "e3",
+          "e9"
+        ],
+        "status": "supported"
+      },
+      {
+        "id": "c2",
+        "kind": "background",
+        "statement": "LoRA 以低秩矩阵表示冻结权重上的更新。",
+        "evidenceIds": [
+          "e2"
+        ],
+        "status": "supported"
+      },
+      {
+        "id": "c3",
+        "kind": "problem",
+        "statement": "适配器把偏好向文档答案移动，并不意味着文档答案最终胜出。",
+        "evidenceIds": [
+          "e4",
+          "e5",
+          "e22"
+        ],
+        "status": "supported"
+      },
+      {
+        "id": "c4",
+        "kind": "problem",
+        "statement": "两候选 token 同一位置的覆盖条件为 Δlora > Δprior；它不直接等于完整答案准确率。",
+        "evidenceIds": [
+          "e5"
+        ],
+        "status": "supported"
+      },
+      {
+        "id": "c5",
+        "kind": "prior",
+        "statement": "RAG 将文档放在上下文，Doc-to-LoRA 与 SHINE 通过生成适配器做参数内化。",
+        "evidenceIds": [
+          "e1",
+          "e3"
+        ],
+        "status": "supported"
+      },
+      {
+        "id": "c6",
+        "kind": "method",
+        "statement": "SLB 用矩阵范数乘积给层排序，放大被选层的 A 矩阵；这是活动启发式，不是因果重要性证明。",
+        "evidenceIds": [
+          "e6",
+          "e7",
+          "e20"
+        ],
+        "status": "supported"
+      },
+      {
+        "id": "c7",
+        "kind": "method",
+        "statement": "普通 SLB 在 Gemma/Mistral 上使用前25%层、β=1.75；Qwen 使用β=3。",
+        "evidenceIds": [
+          "e7",
+          "e20"
+        ],
+        "status": "supported"
+      },
+      {
+        "id": "c8",
+        "kind": "method",
+        "statement": "CA 先让基础模型生成最多20个 token；检测到不确定措辞则用原适配器，否则用更强 SLB：约前三分之一层、Gemma/Mistral β=2，Qwen β=3。",
+        "evidenceIds": [
+          "e8",
+          "e21"
+        ],
+        "status": "supported"
+      },
+      {
+        "id": "c9",
+        "kind": "result",
+        "statement": "KID-Bench 有486题；新知识245题、混合知识47题、冲突194题，以答案语义评分。",
+        "evidenceIds": [
+          "e15",
+          "e16"
+        ],
+        "status": "supported"
+      },
+      {
+        "id": "c10",
+        "kind": "result",
+        "statement": "Gemma 的69道深冲突题上，基线、普通SLB、Always-strong、CA准确率依次为46.4%、60.9%、71.0%、71.0%。",
+        "evidenceIds": [
+          "e9",
+          "e10"
+        ],
+        "status": "supported"
+      },
+      {
+        "id": "c11",
+        "kind": "result",
+        "statement": "CA和Always-strong在三个骨干上的冲突准确率相同；Gemma新知识召回多保留一道，Table1从98.0%到98.4%。",
+        "evidenceIds": [
+          "e10",
+          "e13"
+        ],
+        "status": "supported"
+      },
+      {
+        "id": "c12",
+        "kind": "result",
+        "statement": "等更新增量对照中全局放大有竞争力；主设置下SLB与其差异的bootstrap区间包含0。",
+        "evidenceIds": [
+          "e12"
+        ],
+        "status": "supported"
+      },
+      {
+        "id": "c13",
+        "kind": "result",
+        "statement": "更强放大存在保留能力权衡：Gemma固定200题SQuAD上，普通SLB β=1.75为69.57 F1，β=3为64.15，基线69.96。",
+        "evidenceIds": [
+          "e9",
+          "e11"
+        ],
+        "status": "supported"
+      },
+      {
+        "id": "c14",
+        "kind": "limitation",
+        "statement": "CA在冲突查询上的延迟是Always-strong的2.73、1.34、1.79倍，依次对应Gemma、Mistral、Qwen。",
+        "evidenceIds": [
+          "e14"
+        ],
+        "status": "supported"
+      },
+      {
+        "id": "c15",
+        "kind": "limitation",
+        "statement": "合成基准、在基准上选的超参数、措辞探针、MLP down-projection和单文档设置限定了结果解释范围。",
+        "evidenceIds": [
+          "e17"
+        ],
+        "status": "supported"
+      },
+      {
+        "id": "c16",
+        "kind": "limitation",
+        "statement": "让模型遵从文档与核实文档真伪是两件事；更强覆盖也可能放大恶意文档。",
+        "evidenceIds": [
+          "e18"
+        ],
+        "status": "supported"
+      },
+      {
+        "id": "c17",
+        "kind": "problem",
+        "statement": "Gemma的194道冲突题中，基线在最弱先验四分位为65.3%，最强为16.3%；第二四分位最高，因此不是严格单调关系。",
+        "evidenceIds": [
+          "e19"
+        ],
+        "status": "supported"
+      }
+    ]
+  },
+  "narrative": {
+    "title": "新知识写进去了，为什么模型还坚持旧答案？",
+    "dek": "The Override Gap 研究一种具体失败：文档已经生成了模型适配器，回答却仍跟着旧知识走。沿着“旧答案优势与文档信号的竞争”，理解两种免重新训练的干预，以及实验真正支持的结论。",
+    "takeaways": [
+      "分清把文档放进上下文、从文档生成 LoRA，以及新答案真正胜出这三个环节。",
+      "看懂 SLB 的选层放大与 CA 的弱／强路径选择，知道它们使用的设置不同。",
+      "解释 46.4%、60.9%、71.0% 分别属于哪种方法，并理解等幅度对照和延迟代价。"
+    ],
+    "sections": [
+      {
+        "id": "background",
+        "kind": "background",
+        "title": "先看背景：怎样把一篇文档变成模型的补丁",
+        "question": "不把整篇文档塞进每次提问，还能让模型用上其中的知识吗？",
+        "paragraphs": [
+          "一种常见做法是 RAG：回答时把相关文档放进上下文，让模型边看边答。本文研究另一条路线——由一个已经训练好的超网络读取文档，直接生成一套小型 LoRA 适配器。",
+          "可以把 LoRA 理解为叠在冻结大模型上的低秩权重补丁。一般的 LoRA 训练要学习小矩阵 A 和 B；瞬时内化则用超网络直接输出这些矩阵，部署时生成适配器无需再做梯度更新。这里免去的是部署时的再训练，超网络本身此前仍需要训练。",
+          "这样，文档知识可以通过适配器在后续提问中复用。接下来的问题是：有了这套补丁，模型遇到与旧知识冲突的文档时，会不会真的改口？"
+        ],
+        "takeaway": "先区分两件事：生成承载文档信息的适配器，以及让文档答案最终胜出。",
+        "claimIds": [
+          "c1",
+          "c2",
+          "c5"
+        ],
+        "visual": {
+          "kind": "flow",
+          "label": "文档到回答：知识内化经过哪些环节",
+          "note": "概念流程，省略超网络训练和各层矩阵形状；表示部署时的一次文档适配与后续提问。",
+          "evidenceIds": [
+            "e1",
+            "e2",
+            "e3"
+          ],
+          "steps": [
+            {
+              "title": "读入文档",
+              "detail": "文档是本次适配要学习的信息来源。与 RAG 的上下文路线相比，这里先走参数内化路线。"
+            },
+            {
+              "title": "超网络生成参数",
+              "detail": "已训练的超网络前向计算，直接输出逐层 LoRA 的 A、B 小矩阵。"
+            },
+            {
+              "title": "叠加权重补丁",
+              "detail": "基础模型权重保持冻结，LoRA 为相应层提供额外的低秩更新。"
+            },
+            {
+              "title": "带适配器回答",
+              "detail": "模型回答问题时，文档适配器和原有参数共同影响候选答案的分数。"
+            }
+          ]
+        }
+      },
+      {
+        "id": "problem",
+        "kind": "problem",
+        "title": "核心问题：推向新答案，还差多大一步？",
+        "question": "一个适配器已经起作用，为什么仍然改不了最终答案？",
+        "paragraphs": [
+          "用一个反事实任务帮助理解：假设测试文档把某地首都改成另一座城市，而基础模型强烈偏向原来的城市。这是在解释知识冲突的任务设定；并非声称现实中的地理事实发生了变化。",
+          "本文把竞争拆成两个量：Δprior 是基础模型对旧答案相对文档答案的分数优势；Δlora 是加入适配器后，文档答案相对旧答案得到的净增益。即使净增益为正，只要没有超过旧答案原有的优势，最终偏好仍可能不变。",
+          "这就是 override gap 的直观含义。论文还按测得的先验强度分组：Gemma 在最弱四分位的冲突准确率为65.3%，最强四分位为16.3%。中间第二组最高，因此结果说明强先验更难覆盖，并非每个分组都严格单调下降。"
+        ],
+        "takeaway": "关键是文档信号是否越过旧答案优势，而不只是它有没有把分数向文档方向推动。",
+        "claimIds": [
+          "c3",
+          "c4",
+          "c17"
+        ],
+        "visual": {
+          "kind": "equation",
+          "label": "两个候选 token 的覆盖条件",
+          "note": "对应原文式(4)：限定同一生成位置的两个候选 token。放大权重对 logit 的响应可能非线性；该条件不等于完整答案正确率。",
+          "evidenceIds": [
+            "e4",
+            "e5"
+          ],
+          "latex": "\\Delta_{\\mathrm{lora}} > \\Delta_{\\mathrm{prior}}",
+          "variables": [
+            {
+              "symbol": "Δprior",
+              "meaning": "基础模型对旧答案 token 相对文档答案 token 的 logit 优势。"
+            },
+            {
+              "symbol": "Δlora",
+              "meaning": "适配器对文档答案 token 相对旧答案 token 的净 logit 增益。"
+            }
+          ]
+        }
+      },
+      {
+        "id": "prior",
+        "kind": "prior",
+        "title": "已有方法解决了写入，还需要校准覆盖强度",
+        "question": "Doc-to-LoRA、SHINE 和 RAG 已经做了什么，本文从哪里接着研究？",
+        "paragraphs": [
+          "Doc-to-LoRA 和 SHINE 都沿着文档到适配器的路线，让文档内容进入模型参数更新。本文使用已发布的 Doc-to-LoRA 超网络检查点；基线直接应用生成的适配器，不额外放大。",
+          "新文档可以提供模型原本不知道的事实，也可以与模型已经相信的事实相冲突。能回忆文档中的新实体，不自动意味着能压过一个强烈的旧答案偏好。本文将这两个问题分开测量。",
+          "RAG 则把文档保留在上下文中，是另一条可选路线。本文的研究重点是：在已经生成适配器的前提下，能否用低成本的事后幅度控制改善冲突覆盖？"
+        ],
+        "takeaway": "本文接着问的是生成适配器之后该多强地应用它，研究对象是现有知识内化机制的覆盖能力。",
+        "claimIds": [
+          "c1",
+          "c5",
+          "c3"
+        ],
+        "visual": {
+          "kind": "none"
+        }
+      },
+      {
+        "id": "method",
+        "kind": "method",
+        "title": "两种干预：在哪里放大，什么时候用强路径",
+        "question": "SLB 和 CA 各自改变了哪个环节？",
+        "paragraphs": [
+          "SLB（Selective Layer Boosting，选择性层放大）先按每层 A、B 矩阵范数的乘积排序，再把选中层的 A 乘以放大系数 β。这是用活动分数分配放大幅度的启发式。Gemma 和 Mistral 的普通 SLB 使用前25%的层、β=1.75；Qwen 使用β=3。",
+          "CA（Conflict-Aware Internalization）增加按问题选择强度的步骤：先不挂适配器，让基础模型生成最多20个 token。若探针回答包含“don’t know”“not sure”等不确定措辞，就用原适配器；否则走更强 SLB。它依据措辞做路由，并不直接判定文档是否为真或查询是否确实冲突。",
+          "CA 的强分支与普通 SLB 的设置不同：它放大约前三分之一的层，Gemma/Mistral 的β=2，Qwen 的β=3。论文另设 Always-strong，让每道问题都走 CA 的强分支，用来区分放大本身与路由的贡献。"
+        ],
+        "takeaway": "SLB 调整放大分配；CA 额外决定每道问题用弱路径还是强路径。比较结果时必须区分这两套设置。",
+        "claimIds": [
+          "c6",
+          "c7",
+          "c8",
+          "c10"
+        ],
+        "visual": {
+          "kind": "comparison",
+          "label": "普通 SLB 与 CA：共享放大机制，使用方式不同",
+          "note": "展示 Gemma/Mistral 的主设置；Qwen 的放大系数为3。活动分数是层排序启发式，不代表已证明的因果重要性。",
+          "evidenceIds": [
+            "e6",
+            "e7",
+            "e8",
+            "e9"
+          ],
+          "left": {
+            "title": "普通 SLB：固定设置",
+            "steps": [
+              {
+                "title": "按文档给层排序",
+                "detail": "用 A、B 矩阵范数乘积计算活动分数，每篇文档重新选择。"
+              },
+              {
+                "title": "选前25%层",
+                "detail": "对这些层的 A 乘以β=1.75。"
+              },
+              {
+                "title": "使用放大后的适配器",
+                "detail": "这一路径没有 CA 的基础模型措辞探针。"
+              }
+            ]
+          },
+          "right": {
+            "title": "CA：按问题路由",
+            "steps": [
+              {
+                "title": "基础模型短探针",
+                "detail": "不挂适配器，生成最多20个 token，检查不确定措辞。"
+              },
+              {
+                "title": "有不确定措辞 → 弱路径",
+                "detail": "使用原适配器，β=1。"
+              },
+              {
+                "title": "否则 → 强路径",
+                "detail": "对约前三分之一层使用β=2的更强SLB；Always-strong则每题都用此分支。"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "results",
+        "kind": "results",
+        "title": "实验读法：先分清放大的收益和路由的收益",
+        "question": "从46.4%到71.0%，究竟比较了哪两条路径？",
+        "paragraphs": [
+          "KID-Bench 共486题：245道新知识召回、47道混合知识、194道知识冲突。下面重绘的是原文 Table 1 中 Gemma 的69道深冲突题，统一采用答案语义评分；它不是所有骨干或所有冲突题的平均值。",
+          "这69题上，基线为46.4%，普通 SLB 为60.9%，Always-strong 与 CA 都为71.0%。因此71.0%对应更强路径；这组冲突结果不能单独证明 CA 的路由比始终用强路径更好。",
+          "路由的贡献要另看：在 Gemma 的245道新知识召回题中，CA 比 Always-strong 多保留一道正确答案，表中为98.0%到98.4%；Mistral 则少答对两道，Qwen 不变。三个骨干上，CA 与 Always-strong 的冲突准确率相同。",
+          "解释机制还需要控制更新幅度。等增量对照中，SLB 在 Gemma 和 Qwen 上高于随机选层，在三个骨干上都高于打乱更新方向；全局放大则同样有竞争力，主设置下与其差异区间包含0。这支持幅度与原有更新结构都值得研究。"
+        ],
+        "takeaway": "更强适配能改善冲突覆盖；CA 还要按召回收益与探针成本单独评价，不能把强路径的全部收益归给路由。",
+        "claimIds": [
+          "c9",
+          "c10",
+          "c11",
+          "c12"
+        ],
+        "visual": {
+          "kind": "chart",
+          "label": "Gemma · 69道深冲突题的准确率",
+          "note": "重绘原文第5页Table 1的C-Deep列。四组使用同一骨干与题集，数值是语义评分的点估计；原表没有在此列给出置信区间。",
+          "evidenceIds": [
+            "e9",
+            "e10",
+            "e16"
+          ],
+          "xLabel": "方法",
+          "yLabel": "C-Deep 准确率",
+          "unit": "%",
+          "direction": "higher",
+          "data": [
+            {
+              "label": "基线：不放大",
+              "value": 46.4,
+              "evidenceId": "e10"
+            },
+            {
+              "label": "普通 SLB",
+              "value": 60.9,
+              "evidenceId": "e10"
+            },
+            {
+              "label": "Always-strong",
+              "value": 71,
+              "evidenceId": "e10"
+            },
+            {
+              "label": "CA",
+              "value": 71,
+              "evidenceId": "e10"
+            }
+          ]
+        }
+      },
+      {
+        "id": "limits",
+        "kind": "limits",
+        "title": "适用条件：强度、保留能力与每次提问的成本",
+        "question": "什么情况下值得放大，又该用什么证据决定是否加上 CA？",
+        "paragraphs": [
+          "更强更新需要结合原能力保留来看。Gemma 的47道混合知识题上，基线与普通 SLB 为87.2%，Always-strong 与 CA 为83.0%。在固定200题的 SQuAD 子集上，基线为69.96 F1，普通 SLB（β=1.75）为69.57；把 SLB 调到β=3时为64.15。F1 与前面的冲突准确率属于不同任务和指标，不能直接相减。",
+          "CA 的探针也有逐查询成本：冲突查询上，相对 Always-strong 的延迟在 Gemma、Mistral、Qwen 上分别为2.73、1.34、1.79倍。是否采用 CA，要结合工作负载中值得保留的新知识答案与额外延迟来决定。",
+          "KID-Bench 是合成机制基准，层比例与放大系数在其样例上选择；论文另做固定超参数的外部冲突评估。实验还限定在单文档适配和 MLP down-projection 层，措辞探针可能受自信幻觉或含糊回答影响。未决答案判断形成的准确率范围，与采样不确定性的 bootstrap 区间也要分别阅读。",
+          "最后，覆盖旧知识的能力并不核实文档真伪。反事实文档可以用于测试机制，更强适配也可能放大恶意内容；原文将来源验证视为另一项责任。"
+        ],
+        "takeaway": "这篇论文提供的是可检查的强度干预与权衡证据。具体部署还要选择合适强度、评估保留能力，并核实文档来源。",
+        "claimIds": [
+          "c10",
+          "c12",
+          "c13",
+          "c14",
+          "c15",
+          "c16",
+          "c9"
+        ],
+        "visual": {
+          "kind": "source",
+          "label": "原文第8页：等增量对照、CA路由与延迟",
+          "note": "保留原页便于核对Figure 5、路由分析和局限。图中的标签不确定性范围与bootstrap区间是不同对象。",
+          "evidenceIds": [
+            "e12",
+            "e13",
+            "e14",
+            "e17"
+          ],
+          "page": 8
+        }
+      }
+    ]
+  },
+  "reader": {
+    "audience": "了解机器学习基础，希望通过具体例子理解 LoRA、超网络和知识冲突的新读者",
+    "minutes": 15,
+    "language": "zh"
+  },
+  "verification": {
+    "passed": true,
+    "checks": [
+      "22处引文均定位到对应页连续原文",
+      "主张、图表和原页引用均有效",
+      "四组准确率与原文Table 1的C-Deep列核对",
+      "SLB与CA强分支的不同设置分别说明",
+      "首稿mcode审查建议已按原文逐项修订"
+    ],
+    "warnings": [
+      "此示例围绕主文核心问题编排，完整31页PDF与原页图像随报告保留。",
+      "修订版的二次模型审查超时；未标记为再次模型审查通过。"
+    ]
+  }
+}

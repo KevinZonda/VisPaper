@@ -61,11 +61,11 @@ npm run vispaper -- explain examples/2604.23750v3.pdf \
 
 [skills/required.json](skills/required.json) 是项目的强制装载清单。上游文件保存在本地，记录了来源、导入提交版本，并保留 MIT 许可证；生成时不联网下载。
 
-| SKILL | 装载语言 | 作用 |
-| --- | --- | --- |
-| [shuorenhua（说人话）](skills/shuorenhua/SKILL.md) | 中文、英文 | 表达直接自然，保留事实、术语、条件与结论强度 |
-| [anti-defensive-writing](skills/anti-defensive-writing/SKILL.md) | 中文 | 围绕有证据的贡献组织叙事，减少无必要的自我削弱 |
-| [anti-defensive-writing-en](skills/anti-defensive-writing-en/SKILL.md) | 英文 | 上述规则的英文版本 |
+| SKILL                                                                  | 装载语言   | 作用                                           |
+| ---------------------------------------------------------------------- | ---------- | ---------------------------------------------- |
+| [shuorenhua（说人话）](skills/shuorenhua/SKILL.md)                     | 中文、英文 | 表达直接自然，保留事实、术语、条件与结论强度   |
+| [anti-defensive-writing](skills/anti-defensive-writing/SKILL.md)       | 中文       | 围绕有证据的贡献组织叙事，减少无必要的自我削弱 |
+| [anti-defensive-writing-en](skills/anti-defensive-writing-en/SKILL.md) | 英文       | 上述规则的英文版本                             |
 
 项目开发助手按 [AGENTS.md](AGENTS.md) 在会话中读取对应文件。论文处理的分块摘录、分析、讲解和审查阶段，会把适用的 `SKILL.md` 全文与 [适用规则](skills/POLICY.md) 注入每次模型请求，包括修复请求。`--language` 决定装载语言；必需文件缺失、为空或清单无效时停止，不静默跳过。SKILL 和适用规则的内容进入阶段缓存键，修改后会重新生成对应阶段。
 
