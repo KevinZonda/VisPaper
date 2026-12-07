@@ -4,8 +4,8 @@ import { inlineImagePattern, type Report } from "./schema.js";
 import { parseReport } from "./report.js";
 
 /** Embed page images without changing the editable report or its asset paths. */
-export async function createPortableReport(report: Report, directory: string): Promise<Report> {
-  const portable = parseReport(report);
+export async function createPortableReport(report: Report, directory: string, allowDraft = false): Promise<Report> {
+  const portable = parseReport(report, false, allowDraft);
   const root = await realpath(directory);
   for (const page of portable.source.pages) {
     if (!page.image || inlineImagePattern.test(page.image)) continue;
@@ -22,5 +22,5 @@ export async function createPortableReport(report: Report, directory: string): P
     if (!mime) throw new Error(`Unsupported source image: ${page.image}`);
     page.image = `data:image/${mime};base64,${bytes.toString("base64")}`;
   }
-  return parseReport(portable, true);
+  return parseReport(portable, true, allowDraft);
 }

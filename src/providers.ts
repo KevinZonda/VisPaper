@@ -2,6 +2,14 @@ import { mkdtemp, readFile, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runProcess, redact } from "./process.js";
+import type { AgentRun } from "./agent-run.js";
+
+export interface DomainTool {
+  name: string;
+  description: string;
+  parameters: Record<string, unknown>;
+  execute(args: unknown, signal?: AbortSignal): Promise<{ data: unknown; image?: { data: string; mimeType: "image/jpeg" | "image/png" | "image/webp" } }>;
+}
 
 export const providerNames = ["kimi", "mcode", "codex"] as const;
 export type ProviderName = (typeof providerNames)[number];
@@ -9,6 +17,10 @@ export interface CompletionRequest {
   prompt: string;
   schema?: Record<string, unknown>;
   signal?: AbortSignal;
+  tools?: DomainTool[];
+  run?: AgentRun;
+  stage?: string;
+  log?: (message: string) => void;
 }
 export interface CompletionResult {
   text: string;
@@ -17,6 +29,7 @@ export interface CompletionResult {
 }
 export interface AIProvider {
   name: string;
+  runtime?: "cli" | "pi";
   cacheKey?: string;
   complete(request: CompletionRequest): Promise<CompletionResult>;
 }
@@ -124,6 +137,7 @@ export function invocation(
 }
 
 export class CliProvider implements AIProvider {
+  readonly runtime = "cli" as const;
   constructor(
     public readonly backend: ProviderName,
     private readonly options: ProviderOptions = {},

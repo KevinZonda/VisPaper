@@ -1,0 +1,69 @@
+import { appendFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { join } from "node:path";
+
+export interface AgentLimits {
+  mode: "auto" | "staged" | "loop";
+  maxSteps: number;
+  maxTokens: number;
+  maxDurationMs: number;
+  maxRevisions: number;
+}
+export const defaultAgentLimits: AgentLimits = {
+  mode: "auto", maxSteps: 32, maxTokens: 160000, maxDurationMs: 1200000, maxRevisions: 2,
+};
+export interface RuntimeEvent { type: string; stage?: string; [key: string]: unknown }
+/** Shared by all model calls and revisions in one paper run. */
+export class AgentRun {
+  readonly id = randomUUID();
+  readonly limits: AgentLimits;
+  readonly signal: AbortSignal;
+  private steps = 0;
+  private tokens = 0;
+  private toolCalls = 0;
+  private unmeteredCalls = 0;
+  private started = Date.now();
+  private pending: Promise<void> = Promise.resolve();
+  private sequence = 0;
+  constructor(private output: string, limits: Partial<AgentLimits> = {}, signal?: AbortSignal) {
+    this.limits = { ...defaultAgentLimits, ...limits };
+    for (const key of ["maxSteps", "maxTokens", "maxDurationMs", "maxRevisions"] as const) {
+      if (!Number.isSafeInteger(this.limits[key]) || this.limits[key] < (key === "maxRevisions" ? 0 : 1))
+        throw new Error(`Invalid agent limit: ${key}`);
+    }
+    this.signal = AbortSignal.any([...(signal ? [signal] : []), AbortSignal.timeout(this.limits.maxDurationMs)]);
+  }
+  async init(): Promise<void> { await appendFile(join(this.output, "agent-events.jsonl"), ""); }
+  assertAvailable(): void {
+    this.signal.throwIfAborted();
+    if (this.tokens >= this.limits.maxTokens) throw new Error("Agent token budget exhausted");
+  }
+  async step(stage: string, provider: string): Promise<void> {
+    this.assertAvailable();
+    if (this.steps >= this.limits.maxSteps) throw new Error("Agent model-step budget exhausted");
+    this.steps++;
+    await this.event({ type: "model_request", stage, provider, step: this.steps });
+  }
+  async usage(stage: string, tokens?: number): Promise<void> {
+    if (tokens === undefined) this.unmeteredCalls++;
+    else {
+      if (!Number.isFinite(tokens) || tokens < 0) throw new Error("Invalid model token usage");
+      this.tokens += tokens;
+    }
+    await this.event({ type: "model_usage", stage, tokens: tokens ?? null });
+    this.assertAvailable();
+  }
+  async tool(stage: string, name: string): Promise<void> {
+    this.assertAvailable();
+    if (++this.toolCalls > this.limits.maxSteps * 16) throw new Error("Agent tool-call budget exhausted");
+    await this.event({ type: "tool_start", stage, name });
+  }
+  get remainingTokens(): number { return Math.max(0, this.limits.maxTokens - this.tokens); }
+  snapshot() { return { runId: this.id, steps: this.steps, tokens: this.tokens, toolCalls: this.toolCalls, unmeteredCalls: this.unmeteredCalls,
+    elapsedMs: Date.now() - this.started, limits: this.limits }; }
+  event(event: RuntimeEvent): Promise<void> {
+    const line = JSON.stringify({ ...event, runId: this.id, sequence: ++this.sequence, at: new Date().toISOString() }) + "\n";
+    this.pending = this.pending.then(() => appendFile(join(this.output, "agent-events.jsonl"), line));
+    return this.pending;
+  }
+}

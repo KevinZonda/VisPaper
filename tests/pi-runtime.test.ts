@@ -1,0 +1,242 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createServer, type ServerResponse } from "node:http";
+import { mkdtemp, mkdir, readFile, writeFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { PiProvider } from "../src/pi-provider.js";
+import { normalizeConfig, type PiProfile } from "../src/config.js";
+import { AgentRun } from "../src/agent-run.js";
+import { paperTools } from "../src/paper-tools.js";
+import { createDemo } from "../src/demo.js";
+import { explainPaper } from "../src/pipeline.js";
+import { toBlockNarrative } from "../src/content.js";
+import { applyRevision } from "../src/revision.js";
+import { parseReport } from "../src/report.js";
+import type { ReportV1 } from "../src/schema.js";
+
+type Reply = { tool: string; args: unknown } | { text: string; finish?: string };
+async function fixture(run: (context: { root: string; report: ReportV1; mock: (reply: (body: any, index: number) => Reply | Promise<Reply>) => Promise<{ provider: PiProvider; calls: any[]; profile: PiProfile }> }) => Promise<void>) {
+  const root = await mkdtemp(join(tmpdir(), "vispaper-pi-"));
+  const servers: ReturnType<typeof createServer>[] = [];
+  try {
+    const report = await createDemo(join(root, "fixture"), "json");
+    await run({ root, report, mock: async reply => {
+      const calls: any[] = [];
+      const server = createServer(async (request, response) => {
+        try {
+          let text = ""; for await (const chunk of request) text += chunk;
+          const body = JSON.parse(text); calls.push(body);
+          assert.equal(request.url, "/v1/chat/completions");
+          send(response, await reply(body, calls.length - 1));
+        } catch (error) { response.writeHead(500, { "Content-Type": "application/json" }); response.end(JSON.stringify({ error: { message: String(error) } })); }
+      });
+      servers.push(server);
+      await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+      const profile: PiProfile = { runtime: "pi", provider: "test-model", model: "fixture", api: "openai-completions",
+        baseUrl: `http://127.0.0.1:${(server.address() as { port: number }).port}/v1`, timeoutMs: 10000, maxOutputTokens: 8000 };
+      return { provider: new PiProvider(profile, "embedded-test"), calls, profile };
+    } });
+  } finally {
+    await Promise.all(servers.map(server => { server.closeAllConnections(); return new Promise<void>(resolve => server.close(() => resolve())); }));
+    await rm(root, { recursive: true, force: true });
+  }
+}
+function send(response: ServerResponse, reply: Reply) {
+  response.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache" });
+  const chunk = (delta: unknown, finish_reason: string | null, usage?: unknown) => response.write(`data: ${JSON.stringify({
+    id: "fixture-completion", object: "chat.completion.chunk", created: 1, model: "fixture",
+    choices: [{ index: 0, delta, finish_reason }], ...(usage ? { usage } : {}),
+  })}\n\n`);
+  if ("tool" in reply) chunk({ role: "assistant", tool_calls: [{ index: 0, id: `call-${Math.random().toString(16).slice(2)}`, type: "function", function: { name: reply.tool, arguments: JSON.stringify(reply.args) } }] }, null);
+  else chunk({ role: "assistant", content: reply.text }, null);
+  chunk({}, "tool" in reply ? "tool_calls" : reply.finish ?? "stop", { prompt_tokens: 20, completion_tokens: 10, total_tokens: 30 });
+  response.end("data: [DONE]\n\n");
+}
+const smallSchema = { type: "object", properties: { ok: { type: "boolean" } }, required: ["ok"], additionalProperties: false };
+
+test("Pi profiles merge independently from CLI profiles and keep secrets out of config", () => {
+  const config = normalizeConfig([
+    { providers: { reader: { backend: "codex", command: "/cli", model: "old" } } },
+    { providers: { reader: { runtime: "pi", provider: "openai", model: "gpt-4.1", apiKeyEnv: "MY_PAPER_KEY" } }, pipeline: { analysis: "reader" }, agent: { maxRevisions: 1 } },
+  ]);
+  assert.equal(config.providers.reader!.runtime, "pi");
+  assert.equal(config.providers.reader!.command, undefined);
+  assert.equal(config.providers.reader!.model, "gpt-4.1");
+  assert.equal(config.providers.codex!.runtime, "cli");
+  assert.equal(config.agent.maxRevisions, 1);
+  assert.equal(JSON.stringify(config).includes('"apiKey":'), false);
+  assert.throws(() => normalizeConfig([{ providers: { bad: { runtime: "pi", provider: "openai" } } }]), /provider and model/);
+  assert.throws(() => normalizeConfig([{ providers: { bad: { runtime: "pi", provider: "openai", model: "gpt-4.1", command: "codex" } } }]), /cannot define a CLI/);
+  assert.throws(() => normalizeConfig([{ providers: { bad: { runtime: "pi", provider: "local", model: "test", baseUrl: "http://127.0.0.1:1234/v1" } } }]), /explicit api/);
+  assert.throws(() => normalizeConfig([{ providers: { bad: { runtime: "pi", provider: "custom", model: "test", baseUrl: "https://example.com/v1", api: "openai-completions" } } }]), /requires apiKeyEnv/);
+  assert.throws(() => normalizeConfig([{ agent: { maxRevisions: 50 } }]), /Too big/);
+});
+
+test("embedded Pi performs a real SDK tool round trip over HTTP without an outer agent", async () => fixture(async ({ root, report, mock }) => {
+  const { provider, calls } = await mock((body, index) => {
+    const names = body.tools.map((tool: any) => tool.function.name);
+    assert.ok(names.includes("read_page") && names.includes("search_paper") && names.includes("submit_result"));
+    assert.ok(!names.includes("bash") && !names.includes("read_file"));
+    if (!index) return { tool: "read_page", args: { page: 1, offset: 0, length: 300, includeImage: false } };
+    const result = body.messages.findLast((message: any) => message.role === "tool");
+    const data = JSON.parse(typeof result.content === "string" ? result.content : result.content[0].text);
+    assert.equal(data.text, report.source.pages[0]!.text.slice(0, 300));
+    return { tool: "submit_result", args: { ok: true } };
+  });
+  const output = join(root, "run"); await mkdir(output);
+  const run = new AgentRun(output, { maxSteps: 4, maxTokens: 1000 }); await run.init();
+  const result = await provider.complete({ prompt: "Inspect the first page, then submit ok=true.", schema: smallSchema,
+    tools: paperTools({ source: report.source, output: join(root, "fixture") }), run, signal: run.signal, stage: "test" });
+  assert.deepEqual(JSON.parse(result.text), { ok: true }); assert.equal(calls.length, 2);
+  assert.equal(run.snapshot().steps, 2); assert.equal(run.snapshot().tokens, 60);
+  const trace = await readFile(join(output, "agent-events.jsonl"), "utf8");
+  assert.ok(trace.includes('"name":"read_page"') && trace.includes('"name":"submit_result"'));
+}));
+
+test("paper tool arguments cannot read arbitrary files or rewrite immutable evidence", async () => fixture(async ({ root, report }) => {
+  const tools = paperTools({ source: report.source, output: join(root, "fixture"), analysis: report.analysis });
+  const read = tools.find(tool => tool.name === "read_page")!;
+  await assert.rejects(read.execute({ page: "../../secret" }), /expected number/);
+  await assert.rejects(read.execute({ page: 999 }), /does not exist/);
+  assert.throws(() => applyRevision(report.analysis, toBlockNarrative(report.narrative), {
+    appendEvidence: [report.analysis.evidence[0]!], replaceClaims: [], replaceSections: [],
+  }, report.source), /immutable/);
+  assert.throws(() => applyRevision(report.analysis, toBlockNarrative(report.narrative), {
+    appendEvidence: [], replaceClaims: [], replaceSections: [{ ...toBlockNarrative(report.narrative).sections[0]!, id: "new-section" }],
+  }, report.source), /existing section/);
+}));
+
+test("Pi rejects undeclared tools and still allows a valid final submission", async () => fixture(async ({ root, mock }) => {
+  const { provider, calls } = await mock((body, index) => {
+    if (!index) return { tool: "bash", args: { command: `touch ${join(root, "should-not-exist")}` } };
+    assert.ok(body.messages.some((message: any) => message.role === "tool" && JSON.stringify(message).includes("not found")));
+    return { tool: "submit_result", args: { ok: true } };
+  });
+  const output = join(root, "denied"); await mkdir(output);
+  const run = new AgentRun(output); await run.init();
+  assert.deepEqual(JSON.parse((await provider.complete({ prompt: "Return ok", schema: smallSchema, run })).text), { ok: true });
+  assert.equal(calls.length, 2); assert.equal(run.snapshot().toolCalls, 2);
+  await assert.rejects(readFile(join(root, "should-not-exist")), /ENOENT/);
+}));
+
+test("native loop validates, previews, repairs only affected content and independently re-reviews; cache resumes without model calls", async () => fixture(async ({ root, report, mock }) => {
+  const narrative = toBlockNarrative(report.narrative);
+  const draft = structuredClone(narrative);
+  const paragraph = draft.sections[0]!.blocks.find(block => block.kind === "paragraph")!;
+  if (paragraph.kind === "paragraph") paragraph.text = "这个方法保证每次都找对证据。";
+  const patch = { appendEvidence: [], replaceClaims: [], replaceSections: [narrative.sections[0]!] };
+  const counts: Record<string, number> = {};
+  let reviews = 0;
+  const { provider, calls } = await mock(body => {
+    const schema = body.tools.find((tool: any) => tool.function.name === "submit_result").function.parameters;
+    const properties = schema.properties;
+    const phase = properties.appendEvidence ? "revision" : properties.issues ? "review" : properties.sections ? "narrative" : "analysis";
+    const index = counts[phase] ?? 0; counts[phase] = index + 1;
+    assert.ok(JSON.stringify(body.messages).includes("BEGIN REQUIRED SKILL: shuorenhua"));
+    if (phase === "analysis" && index === 0) return { tool: "read_page", args: { page: 1 } };
+    if (phase === "narrative") {
+      if (index === 0) return { tool: "validate_candidate", args: { candidate: draft } };
+      if (index === 1) {
+        const tool = body.messages.findLast((message: any) => message.role === "tool");
+        assert.ok(JSON.stringify(tool).includes('"valid":true') || JSON.stringify(tool).includes('\\"valid\\":true'), JSON.stringify(tool));
+        return { tool: "render_preview", args: {} };
+      }
+      if (index === 2) {
+        const tool = body.messages.findLast((message: any) => message.role === "tool");
+        assert.ok(JSON.stringify(tool).includes("index.html"), JSON.stringify(tool));
+      }
+    }
+    if (phase === "revision" && index === 0) return { tool: "validate_candidate", args: { candidate: patch } };
+    if (phase === "review") {
+      reviews++;
+      return { tool: "submit_result", args: reviews === 1 ? { summary: "Overstated guarantee", issues: [{ severity: "error", sectionId: narrative.sections[0]!.id, message: "Remove the unsupported guarantee." }] } : { summary: "The guarantee was corrected", issues: [] } };
+    }
+    return { tool: "submit_result", args: phase === "analysis" ? report.analysis : phase === "narrative" ? draft : patch };
+  });
+  const output = join(root, "loop");
+  const options = { input: resolve("tests/fixtures/teaching-paper.md"), output, provider, writer: provider, reviewer: provider,
+    reader: report.reader, format: "json" as const, agent: { maxSteps: 20, maxTokens: 10000, maxRevisions: 2 } };
+  const result = await explainPaper(options);
+  assert.deepEqual(result.analysis.evidence, report.analysis.evidence);
+  assert.deepEqual(result.narrative.sections, narrative.sections);
+  assert.equal(result.verification.passed, true); assert.equal(reviews, 2);
+  const state = JSON.parse(await readFile(join(output, "run.json"), "utf8"));
+  assert.equal(state.agent.revisions, 1); assert.equal(state.agent.loop, true);
+  assert.ok(state.agent.tokens > 0); assert.equal(state.agent.unmeteredCalls, 0);
+  const preview = await readFile(join(output, ".previews/revision-0/index.html"), "utf8");
+  assert.ok(preview.includes("Draft preview"));
+  const previewReport = JSON.parse(preview.match(/id="report-data" type="application\/json">([\s\S]*?)<\/script>/)![1]!);
+  assert.equal(previewReport.verification.passed, false);
+  assert.throws(() => parseReport(previewReport), /has not passed/);
+  assert.equal(JSON.parse(await readFile(join(output, ".loop/review-0.json"), "utf8")).issues.length, 1);
+  assert.equal(JSON.parse(await readFile(join(output, "review.json"), "utf8")).issues.length, 0);
+  const count = calls.length;
+  const resumed = await explainPaper(options);
+  assert.equal(calls.length, count); assert.deepEqual(resumed.narrative, result.narrative);
+  const trace = await readFile(join(output, "agent-events.jsonl"), "utf8");
+  assert.ok(trace.includes('"type":"cache_hit"'));
+}));
+
+test("native review loop stops at its revision limit and never exports a rejected report", async () => fixture(async ({ root, report, mock }) => {
+  const narrative = toBlockNarrative(report.narrative);
+  const section = { ...narrative.sections[0]!, takeaway: "这里的结论需要按证据解释。" };
+  const { provider } = await mock(body => {
+    const properties = body.tools.find((tool: any) => tool.function.name === "submit_result").function.parameters.properties;
+    return { tool: "submit_result", args: properties.appendEvidence ? { appendEvidence: [], replaceClaims: [], replaceSections: [section] }
+      : properties.issues ? { summary: "Still unsupported", issues: [{ severity: "error", sectionId: section.id, message: "Unsupported comparison" }] }
+      : properties.sections ? narrative : report.analysis };
+  });
+  const output = join(root, "rejected");
+  await assert.rejects(explainPaper({ input: resolve("tests/fixtures/teaching-paper.md"), output, provider, reviewer: provider,
+    reader: report.reader, format: "json", agent: { maxRevisions: 1 } }), /revision limit 1 reached/);
+  const state = JSON.parse(await readFile(join(output, "run.json"), "utf8"));
+  assert.equal(state.status, "failed"); assert.equal(state.agent.revisions, 1);
+  await assert.rejects(readFile(join(output, "report.json")), /ENOENT/);
+  await assert.rejects(readFile(join(output, "report.portable.json")), /ENOENT/);
+}));
+
+test("Pi enforces shared step/token budgets, truncation and cancellation", async () => fixture(async ({ root, report, mock }) => {
+  const { provider, calls } = await mock(() => ({ tool: "read_page", args: { page: 1 } }));
+  const tools = paperTools({ source: report.source, output: join(root, "fixture") });
+  for (const [name, limits, expected, count] of [
+    ["steps", { maxSteps: 2, maxTokens: 1000 }, /step budget/, 2],
+    ["tokens", { maxSteps: 5, maxTokens: 20 }, /token budget/, 1],
+  ] as const) {
+    const output = join(root, name); await mkdir(output);
+    const run = new AgentRun(output, limits); await run.init();
+    const before = calls.length;
+    await assert.rejects(provider.complete({ prompt: "Keep reading.", schema: smallSchema, tools, run, signal: run.signal }), expected);
+    assert.equal(calls.length - before, count);
+  }
+  const truncated = await mock(() => ({ text: '{"ok":true}', finish: "length" }));
+  await assert.rejects(truncated.provider.complete({ prompt: "Return JSON.", schema: smallSchema }), /length/);
+  let entered!: () => void;
+  const received = new Promise<void>(resolve => { entered = resolve; });
+  const slow = await mock(async () => { entered(); await new Promise(resolve => setTimeout(resolve, 150)); return { tool: "submit_result", args: { ok: true } }; });
+  const controller = new AbortController();
+  const completion = slow.provider.complete({ prompt: "Return JSON.", schema: smallSchema, signal: controller.signal });
+  await received; controller.abort(); await assert.rejects(completion, /abort/i);
+  const timed = new PiProvider({ ...slow.profile, timeoutMs: 25 }, "timed");
+  await assert.rejects(timed.complete({ prompt: "Return JSON.", schema: smallSchema }), /timeout|time.*out/i);
+}));
+
+test("explicit missing Pi credentials fail without a network call", async () => fixture(async ({ mock }) => {
+  const { profile, calls } = await mock(() => ({ tool: "submit_result", args: { ok: true } }));
+  const provider = new PiProvider({ ...profile, apiKeyEnv: "VISPAPER_TEST_DELIBERATELY_MISSING_KEY" }, "no-key");
+  await assert.rejects(provider.complete({ prompt: "test", schema: smallSchema }), /Missing environment variable/);
+  assert.equal(calls.length, 0); assert.ok((await provider.diagnose()).error?.includes("Missing environment variable"));
+}));
+
+test("Pi never exposes an explicitly configured API key in errors or cache identity", async () => fixture(async ({ mock }) => {
+  const key = "private-fixture-key-that-is-not-an-account";
+  const envName = "VISPAPER_TEST_PI_ERROR_KEY";
+  const previous = process.env[envName]; process.env[envName] = key;
+  try {
+    const { profile } = await mock(() => { throw new Error(`Rejected credential ${key}`); });
+    const provider = new PiProvider({ ...profile, apiKeyEnv: envName }, "redaction");
+    assert.equal(provider.cacheKey.includes(key), false);
+    await assert.rejects(provider.complete({ prompt: "test", schema: smallSchema }), error =>
+      error instanceof Error && error.message.includes("[redacted]") && !error.message.includes(key));
+  } finally { if (previous === undefined) delete process.env[envName]; else process.env[envName] = previous; }
+}));

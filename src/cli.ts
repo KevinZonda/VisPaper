@@ -2,7 +2,7 @@
 import { parseArgs } from "node:util";
 import { resolve, join } from "node:path";
 import { mkdir, readFile, cp } from "node:fs/promises";
-import { CliProvider, doctor } from "./providers.js";
+import { createAIProvider, diagnoseProvider } from "./provider-factory.js";
 import { loadConfig, getProfile, resolvePipeline } from "./config.js";
 import { explainPaper, saveJSON } from "./pipeline.js";
 import { createDemo } from "./demo.js";
@@ -71,6 +71,8 @@ explain options:
 
 输入支持本地 PDF、Markdown、TXT，以及 PDF URL / arXiv 摘要链接。
 doctor --smoke 会实际调用 AI；普通 doctor 只检查本机安装。
+Pi 嵌入式循环：--config vispaper.pi.example.json；模型凭证通过 apiKeyEnv 指定。
+agent.mode=auto 时，选用 Pi 连接会启用审查修正循环；CLI 连接保留阶段模式。
 扫描 PDF 需先做 OCR。
 HTML 内嵌脚本和页面图像，可离线打开。Ctrl+C 取消当前模型进程。
 export 将已有讲解导出为 report.portable.json，可直接拖入静态 Viewer。
@@ -176,12 +178,7 @@ async function main(): Promise<void> {
       : {}),
     ...(generation && flags.model ? { model: flags.model } : {}),
   });
-  const connection = (name: string, generation = true) =>
-    new CliProvider(
-      getProfile(config, name).backend,
-      options(name, generation),
-      name,
-    );
+  const connection = (name: string, generation = true) => createAIProvider(options(name, generation), name);
   const launchBridge = async (report?: string, generate = false): Promise<void> => {
     const language = flags.language ?? config.reader.language;
     if (language !== "zh" && language !== "en") throw new Error("language must be zh or en");
@@ -197,7 +194,7 @@ async function main(): Promise<void> {
           provider: connection(pipeline.analysis), excerpts: connection(pipeline.excerpts),
           writer: connection(pipeline.narrative),
           reviewer: pipeline.review === null ? undefined : connection(pipeline.review, false),
-          format: "json" });
+          format: "json", agent: config.agent });
       },
     });
     let hostedReady = false;
@@ -242,15 +239,7 @@ async function main(): Promise<void> {
           ),
         ];
     const results = await Promise.all(
-      targets.map(async (name) => ({
-        ...(await doctor(
-          getProfile(config, name).backend,
-          !!flags.smoke,
-          options(name),
-        )),
-        provider: name,
-        backend: getProfile(config, name).backend,
-      })),
+      targets.map(name => diagnoseProvider(options(name), name, !!flags.smoke)),
     );
     const python = process.env.VISPAPER_PYTHON ?? "python3";
     let pdf: {
@@ -395,6 +384,7 @@ async function main(): Promise<void> {
         audience: flags.audience ?? config.reader.audience,
         minutes: number(flags.minutes, config.reader.minutes, 3, 60),
       },
+      agent: config.agent,
       force: flags.force,
       format: outputFormat,
       signal: controller.signal,

@@ -34,7 +34,21 @@ Report
 
 CLI 默认导出离线 HTML 和 `report.portable.json`。`--format json` 跳过 HTML 生成，`export` 将已有报告及其图片打包为便携 JSON；两者不改变模型与证据校验流程。可编辑的 `report.json` 继续使用相对图片路径。
 
-`AIProvider` 只接收 prompt、JSON schema、取消信号，返回最终文本和耗时。流程只依赖这个接口。现有三个适配器是 subprocess 连接，不依赖 GUI、编辑器会话或另一个长期服务。
+`AIProvider` 接收 prompt、JSON schema、取消信号，以及可选论文工具和共享预算。三个 CLI 适配器仍为 subprocess 连接；`PiProvider` 使用固定版本的 `pi-agent-core` 与 `pi-ai`，在当前进程运行模型与工具循环。CLI 和网页桥接通过 `provider-factory.ts` 创建命名连接。
+
+## 嵌入式循环
+
+配置保留 version 1：旧连接默认 `runtime: "cli"`，Pi 连接声明 `runtime: "pi"`、provider、model 和可选 apiKeyEnv。更换 runtime 会清除旧执行器和模型参数。自定义 baseUrl 需声明 api；远程地址需显式 apiKeyEnv，不把其他服务的凭证隐式转发给自定义地址。
+
+`AgentRun` 为整个 paper run 共享模型步数、已报告 token、工具调用和总时限。Pi 在每次模型请求前申请步骤，消息完成后累计用量；CLI 的一次完成计一个步骤，未报告 token 记为 unmetered。输出额度取模型上限、maxOutputTokens 和剩余预算中的最小值。输入用量在返回后才能计入，达到阈值会拒绝接受结果，不能保证最后一次请求绝不超支。
+
+`paper-tools.ts` 暴露论文搜索、分页读取、证据查询、候选验证和受控预览。参数经过 JSON schema 和 Zod 校验；图片仅可读取输出目录中的已提取 JPEG，并核对真实路径。没有 shell、任意文件访问、浏览器或委派工具。submit_result 结束阶段，structured() 继续独立验证结果。每次 complete() 创建新 Pi Agent，review 不继承 writer 的会话。
+
+`agent.mode=auto` 在选用 Pi 连接时启用有限修正，纯 CLI 默认保持阶段模式。review error 触发 `revision.ts` 的补丁协议：追加 evidence、替换已有 claim、替换已有 section；已有证据不可覆盖。新增引文先定位回原文，再对完整 analysis/narrative 校验。未涉及的内容保持原数据，章节顺序不变。新的独立 review 接受候选后才能发布；warning 保留在报告中。超出修正次数仍有 error 会失败。
+
+阶段缓存包含 prompt、连接参数和工具声明；schema 随 prompt 进入缓存键，命中后仍验证内容。`.loop/` 保存候选、review 和补丁，`agent-events.jsonl` 按 runId 追加事件，`run.json` 保存最终状态与预算。最终文件先在 `.pending-<runId>/` 渲染，确认运行仍有效后移入输出目录；旧报告仍需按 run.json 判断是否属于本次成功运行。
+
+草稿预览通过私有调用显式允许 `verification.passed: false`，HTML 有醒目标识；普通导入、导出和 Viewer 仍拒绝未通过检查的报告。可渲染性不等于语义或视觉质量通过，预览工具不做截图审查。
 
 ## 强制 SKILL 装载
 
@@ -48,7 +62,7 @@ CLI 默认导出离线 HTML 和 `report.portable.json`。`--format json` 跳过 
 
 当前任务是阶段式生成，并不需要实时控制 agent 的工具执行。三者现有非交互 CLI 均可复用本机登录；其中两者有最终回答文件，避免把日志误认作结果。
 
-ACP 可以统一 agent 会话，但仍需处理具体 agent 的能力差异、认证和权限回调。Codex 原生 app-server 与 ACP 也不是同一种协议。本版先保留连接层接口、超时、进程取消、诊断和结构校验，待有明确的会话需求再增加传输适配器。
+ACP 可以统一外部 agent 会话，但仍需处理能力差异、认证和权限回调；Codex app-server 也不是 ACP。现有 CLI 连接保留超时、取消、诊断和结构校验，嵌入式 Pi 在程序内提供工具循环。需要外部会话互操作时，再增加 ACP 传输适配器。
 
 未来 ACP provider 应负责初始化、会话创建、内容事件合并、权限拒绝/转交、取消和关闭。它应复用当前的校验与缓存规则；不要把 ACP 的会话对象传播进讲解或渲染层。
 

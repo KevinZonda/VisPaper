@@ -51,6 +51,7 @@ function run(command, args, cwd = work) {
   });
 }
 let server;
+let piServer;
 async function withBridge(cli, args, check) {
   const child = spawn(cli, [...args, "--local", "--no-open", "--json"], {
     cwd: work, env: childEnvironment, stdio: ["ignore", "pipe", "pipe"],
@@ -94,6 +95,8 @@ try {
     "dist/viewer/index.html",
     "dist/viewer/viewer.js",
     "dist/viewer/demo.json",
+    "dist/pi-provider.js",
+    "vispaper.pi.example.json",
     "tests/fixtures/blocks-paper.md",
     "scripts/extract_pdf.py",
     "skills/required.json",
@@ -487,13 +490,64 @@ try {
     assert.equal(report.reader.minutes, 9);
     assert.ok(report.source.pages.every(page => page.image.startsWith("data:image/jpeg;base64,")));
   });
+  const nativeFixture = JSON.parse(await readFile(join(teaching.output, "report.json"), "utf8"));
+  const nativeNarrative = nativeFixture.version === 2 ? nativeFixture.narrative : {
+    ...nativeFixture.narrative, sections: nativeFixture.narrative.sections.map(({ paragraphs, visual, ...section }) => ({
+      ...section, blocks: paragraphs.map(text => ({ kind: "paragraph", text, claimIds: section.claimIds }))
+        .concat(visual.kind === "none" ? [] : [visual]),
+    })),
+  };
+  const nativeDraft = structuredClone(nativeNarrative);
+  nativeDraft.sections[0].takeaway = "这个方法保证每次都找对证据。";
+  let nativeCalls = 0, nativeReviews = 0;
+  piServer = createServer(async (request, response) => {
+    let text = ""; for await (const chunk of request) text += chunk;
+    const body = JSON.parse(text); nativeCalls++;
+    assert.equal(request.url, "/v1/chat/completions");
+    const properties = body.tools.find(tool => tool.function.name === "submit_result").function.parameters.properties;
+    const data = properties.appendEvidence ? { appendEvidence: [], replaceClaims: [], replaceSections: [nativeNarrative.sections[0]] }
+      : properties.issues ? (++nativeReviews === 1 ? { summary: "Fix guarantee", issues: [{ severity: "error", sectionId: nativeNarrative.sections[0].id, message: "Unsupported guarantee" }] } : { summary: "Corrected", issues: [] })
+      : properties.sections ? nativeDraft : nativeFixture.analysis;
+    response.writeHead(200, { "Content-Type": "text/event-stream" });
+    const frame = { id: `native-${nativeCalls}`, object: "chat.completion.chunk", created: 1, model: "native-fixture" };
+    response.write(`data: ${JSON.stringify({ ...frame, choices: [{ index: 0, delta: { role: "assistant", tool_calls: [{ index: 0, id: `tool-${nativeCalls}`, type: "function", function: { name: "submit_result", arguments: JSON.stringify(data) } }] }, finish_reason: null }] })}\n\n`);
+    response.write(`data: ${JSON.stringify({ ...frame, choices: [{ index: 0, delta: {}, finish_reason: "tool_calls" }], usage: { prompt_tokens: 20, completion_tokens: 10, total_tokens: 30 } })}\n\n`);
+    response.end("data: [DONE]\n\n");
+  });
+  await new Promise(resolve => piServer.listen(0, "127.0.0.1", resolve));
+  const nativeConfig = join(work, "native.json");
+  await writeFile(nativeConfig, JSON.stringify({
+    providers: { native: { runtime: "pi", provider: "package-fixture", model: "native-fixture", api: "openai-completions",
+      baseUrl: `http://127.0.0.1:${piServer.address().port}/v1`, timeoutMs: 10000, maxOutputTokens: 8000 } },
+    pipeline: { excerpts: "native", analysis: "native", narrative: "native", review: "native" }, agent: { maxRevisions: 1 },
+  }));
+  const diagnosed = JSON.parse(await run(cli, ["doctor", "--config", nativeConfig, "--json"]));
+  assert.equal(diagnosed.providers[0].runtime, "pi"); assert.equal(nativeCalls, 0);
+  const externalCalls = await readFile(trace, "utf8");
+  await withBridge(cli, ["bridge", "--config", nativeConfig, "--out", join(work, "native bridge")], async (_, api) => {
+    const submission = await api("jobs", { method: "POST", headers: { "Content-Type": "application/pdf" },
+      body: await readFile(join(installed, "tests/fixtures/teaching-paper.pdf")) });
+    assert.equal(submission.status, 202);
+    const { id } = await submission.json(); let job;
+    for (let attempt = 0; attempt < 100; attempt++) {
+      job = await (await api(`jobs/${id}`)).json(); if (job.status !== "running") break;
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    assert.equal(job.status, "complete", job.error);
+    const report = await (await api(`reports/${id}`)).json();
+    assert.deepEqual(report.narrative, nativeNarrative);
+    const state = JSON.parse(await readFile(join(work, "native bridge", id, "run.json"), "utf8"));
+    assert.equal(state.agent.loop, true); assert.equal(state.agent.revisions, 1); assert.equal(state.agent.tokens, 150);
+  });
+  assert.equal(nativeCalls, 5); assert.equal(await readFile(trace, "utf8"), externalCalls);
   console.log(
-    "PASS: installed CLI, exports, local/URL input, named stage routing, models, overrides, startup validation, automatic viewer handoff, and bridge PDF generation.",
+    "PASS: installed CLI, exports, stage routing, handoff, bridge PDF generation, and embedded Pi review/repair loop without an outer agent.",
   );
   console.log(
     "Model calls used deterministic fixtures; no live AI request was made.",
   );
 } finally {
+  if (piServer) { piServer.closeAllConnections(); await new Promise(resolve => piServer.close(resolve)); }
   if (server) {
     server.closeAllConnections();
     await new Promise((resolve) => server.close(resolve));

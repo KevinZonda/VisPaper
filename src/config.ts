@@ -3,6 +3,7 @@ import { z } from "zod";
 import { join } from "node:path";
 import { homedir } from "node:os";
 import { providerNames, type ProviderName } from "./providers.js";
+import { defaultAgentLimits, type AgentLimits } from "./agent-run.js";
 
 const profileName = z
   .string()
@@ -11,10 +12,18 @@ const profileName = z
 const timeout = z.number().int().min(1000).max(3600000);
 const providerOptions = z
   .object({
+    runtime: z.enum(["cli", "pi"]).optional(),
     backend: z.enum(providerNames).optional(),
     command: z.string().min(1).optional(),
     model: z.string().min(1).optional(),
     timeoutMs: timeout.optional(),
+    provider: z.string().min(1).optional(),
+    apiKeyEnv: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/).optional(),
+    baseUrl: z.url({ protocol: /^https?$/ }).refine(value => {
+      const url = new URL(value); return !url.username && !url.password && !url.search && !url.hash;
+    }, "baseUrl cannot contain credentials, query or fragment").optional(),
+    api: z.enum(["openai-completions", "openai-responses", "anthropic-messages"]).optional(),
+    maxOutputTokens: z.number().int().min(128).max(65536).optional(),
   })
   .strict();
 const readerOptions = z
@@ -39,6 +48,13 @@ const layerSchema = z
     reader: readerOptions.optional(),
     providers: z.record(profileName, providerOptions).optional(),
     pipeline: bindings.optional(),
+    agent: z.object({
+      mode: z.enum(["auto", "staged", "loop"]).optional(),
+      maxSteps: z.number().int().min(1).max(1000).optional(),
+      maxTokens: z.number().int().min(1000).max(2000000).optional(),
+      maxDurationMs: timeout.optional(),
+      maxRevisions: z.number().int().min(0).max(4).optional(),
+    }).strict().optional(),
     defaultProvider: profileName.optional(),
     stages: z
       .object({
@@ -50,12 +66,26 @@ const layerSchema = z
   })
   .strict();
 type Layer = z.infer<typeof layerSchema>;
-export interface ProviderProfile {
+export interface CliProfile {
+  runtime: "cli";
   backend: ProviderName;
   command: string;
   model?: string;
   timeoutMs: number;
+  provider?: never; apiKeyEnv?: never; baseUrl?: never; api?: never; maxOutputTokens?: never;
 }
+export interface PiProfile {
+  runtime: "pi";
+  provider: string;
+  model: string;
+  apiKeyEnv?: string;
+  baseUrl?: string;
+  api?: "openai-completions" | "openai-responses" | "anthropic-messages";
+  maxOutputTokens: number;
+  timeoutMs: number;
+  backend?: never; command?: never;
+}
+export type ProviderProfile = CliProfile | PiProfile;
 export interface PipelineBindings {
   excerpts: string;
   analysis: string;
@@ -68,6 +98,7 @@ export interface Config {
   reader: { audience: string; minutes: number; language: "zh" | "en" };
   providers: Record<string, ProviderProfile>;
   pipeline: PipelineBindings;
+  agent: AgentLimits;
 }
 export interface PipelineOverrides {
   provider?: string;
@@ -131,6 +162,7 @@ export function normalizeConfig(layers: Layer[]): Config {
       language: "zh",
     },
     providers: {},
+    agent: { ...defaultAgentLimits },
     pipeline: {
       excerpts: "kimi",
       analysis: "kimi",
@@ -141,14 +173,14 @@ export function normalizeConfig(layers: Layer[]): Config {
   for (const layer of layers.map((layer) => layerSchema.parse(layer))) {
     if (layer.python !== undefined) config.python = layer.python;
     Object.assign(config.reader, layer.reader);
+    Object.assign(config.agent, layer.agent);
     for (const [name, options] of Object.entries(layer.providers ?? {})) {
       const previous = Object.hasOwn(raw, name) ? raw[name] : undefined;
       // A backend change must not reuse the previous executable or model.
       const inherited =
-        previous &&
-        options.backend &&
-        previous.backend &&
-        options.backend !== previous.backend
+        previous && ((options.runtime && options.runtime !== (previous.runtime ?? "cli")) ||
+        (options.backend && previous.backend && options.backend !== previous.backend) ||
+        (options.provider && previous.provider && options.provider !== previous.provider))
           ? { timeoutMs: previous.timeoutMs }
           : previous;
       Object.defineProperty(raw, name, {
@@ -171,6 +203,19 @@ export function normalizeConfig(layers: Layer[]): Config {
   }
   config.providers = Object.fromEntries(
     Object.entries(raw).map(([name, options]) => {
+      if (options.runtime === "pi") {
+        if (!options.provider || !options.model) throw new Error(`Pi provider "${name}" must define provider and model`);
+        if (options.backend || options.command) throw new Error(`Pi provider "${name}" cannot define a CLI backend or command`);
+        if (options.baseUrl && !options.api) throw new Error(`Pi provider "${name}": baseUrl requires an explicit api`);
+        if (options.api && !options.baseUrl) throw new Error(`Pi provider "${name}": api requires baseUrl`);
+        if (options.baseUrl && !["localhost", "127.0.0.1", "[::1]"].includes(new URL(options.baseUrl).hostname) && !options.apiKeyEnv)
+          throw new Error(`Pi provider "${name}": a remote custom baseUrl requires apiKeyEnv`);
+        const { backend: _backend, command: _command, ...pi } = options;
+        return [name, { ...pi, runtime: "pi", provider: options.provider, model: options.model,
+          timeoutMs: options.timeoutMs ?? 180000, maxOutputTokens: options.maxOutputTokens ?? 12000 } satisfies PiProfile];
+      }
+      if (options.provider || options.apiKeyEnv || options.baseUrl || options.api || options.maxOutputTokens)
+        throw new Error(`Provider "${name}": model API options require runtime: pi`);
       const backend = options.backend;
       if (!backend)
         throw new Error(
@@ -184,6 +229,7 @@ export function normalizeConfig(layers: Layer[]): Config {
       return [
         name,
         {
+          runtime: "cli",
           backend,
           command: options.command ?? base?.command ?? backend,
           ...(options.model ? { model: options.model } : {}),

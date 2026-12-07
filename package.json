@@ -15,6 +15,7 @@
     "examples/",
     "tests/fixtures/",
     "vispaper.config.example.json",
+    "vispaper.pi.example.json",
     "docs/architecture.md",
     "AGENTS.md"
   ],
@@ -33,9 +34,11 @@
     "test:package": "node scripts/test-package.mjs"
   },
   "engines": {
-    "node": ">=22"
+    "node": ">=22.19.0"
   },
   "dependencies": {
+    "@earendil-works/pi-agent-core": "1.8.0",
+    "@earendil-works/pi-ai": "1.8.0",
     "katex": "^0.19.1",
     "vega": "^6.4.0",
     "vega-lite": "^6.5.0",

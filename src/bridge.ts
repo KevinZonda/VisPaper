@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import type { Config } from "./config.js";
 import { getProfile } from "./config.js";
-import { CliProvider } from "./providers.js";
+import { createAIProvider } from "./provider-factory.js";
 import { prepareInput } from "./input.js";
 import { explainPaper } from "./pipeline.js";
 import { parseReport } from "./report.js";
@@ -52,7 +52,7 @@ async function body(request: IncomingMessage, limit: number): Promise<Buffer> {
 export async function executeBridgeTask(config: Config, task: BridgeTask): Promise<void> {
   const connection = (name: string) => {
     const profile = getProfile(config, name);
-    return new CliProvider(profile.backend, profile, name);
+    return createAIProvider(profile, name);
   };
   const prepared = await prepareInput(task.input, task.output, task.signal);
   await explainPaper({
@@ -60,7 +60,7 @@ export async function executeBridgeTask(config: Config, task: BridgeTask): Promi
     provider: connection(config.pipeline.analysis),
     excerpts: connection(config.pipeline.excerpts), writer: connection(config.pipeline.narrative),
     reviewer: config.pipeline.review === null ? undefined : connection(config.pipeline.review),
-    reader: task.reader, format: "json", signal: task.signal, log: task.log,
+    reader: task.reader, format: "json", signal: task.signal, log: task.log, agent: config.agent,
   });
 }
 export async function startBridge(options: BridgeOptions) {

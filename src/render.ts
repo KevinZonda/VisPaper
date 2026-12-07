@@ -13,8 +13,9 @@ export async function renderReport(
   output: string,
   format: OutputFormat = "both",
   assetDirectory = output,
+  allowDraft = false,
 ): Promise<void> {
-  const portable = await createPortableReport(report, assetDirectory);
+  const portable = await createPortableReport(report, assetDirectory, allowDraft);
   if (format !== "html") {
     const path = join(output, "report.portable.json");
     await writeFile(`${path}.tmp`, JSON.stringify(portable, null, 2));
@@ -49,7 +50,7 @@ export async function renderReport(
     });
     client = result.outputFiles[0]!.text;
   }
-  const html = `<!doctype html><html lang="${report.reader.language === "zh" ? "zh-CN" : "en"}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${escapeHTML(report.narrative.title)} · VisPaper</title><style>${css}</style></head><body>${renderReportBody(portable)}
+  const html = `<!doctype html><html lang="${report.reader.language === "zh" ? "zh-CN" : "en"}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${escapeHTML(report.narrative.title)} · VisPaper</title><style>${css}</style></head><body>${allowDraft ? '<p role="note" style="padding:16px;background:#f9e9df;color:#713b24">草稿预览 / Draft preview · 尚未通过独立审查 / Independent review pending</p>' : ""}${renderReportBody(portable)}
   <script id="report-data" type="application/json">${safeJSON(portable)}</script><script>${client.replace(/<\/script/gi, "<\\/script")}</script></body></html>`;
   const path = join(output, "index.html");
   await writeFile(`${path}.tmp`, html);

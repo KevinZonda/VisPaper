@@ -10,4 +10,4 @@ The task's factual requirements, evidence checks, output schema, language, and s
 
 Reviewers must report factual contradictions and unsupported claims with the appropriate severity. Writing guidance never authorizes suppressing a review issue or downgrading an error to a warning.
 
-For generation calls, return only the requested JSON object. Skill instructions about delivering only rewritten prose apply within the schema, not instead of it. Use the supplied skill content without tools, browsing, commands, file edits, or delegation.
+For generation calls, return only the requested JSON object, or submit it through the runtime's explicit submit_result tool. Skill instructions about delivering only rewritten prose apply within the schema, not instead of it. Use the supplied skill content without retrieving or editing instructions. When the embedded runtime explicitly provides paper tools, they may be used to inspect the supplied paper, verify evidence, validate candidates, and render a controlled preview. Other tool use, browsing, commands, arbitrary file edits, and delegation remain prohibited.

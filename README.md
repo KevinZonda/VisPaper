@@ -2,11 +2,11 @@
 
 把本地论文转成带原文出处的交互式讲解，可导出离线 HTML，或将便携 JSON 导入独立 Viewer。先讲背景和问题，再解释已有方法、本文方法、实验与适用边界。
 
-项目使用 TypeScript。AI 通过本机的 `kimi`、`mcode`、`codex` CLI 调用，复用已有登录；PDF 文本与原页图像由本地 Python / PyMuPDF 提取。
+项目使用 TypeScript。AI 可通过本机 `kimi`、`mcode`、`codex` CLI 调用，也可通过嵌入式 Pi 直接连接模型。PDF 文本与原页图像由本地 Python / PyMuPDF 提取。
 
 ## 快速开始
 
-需要 Node.js 22+、Python 3，以及至少一个已登录的 CLI。
+需要 Node.js 22.19+、Python 3，以及已登录的模型 CLI 或 Pi 模型连接。
 
 ```bash
 npm install
@@ -148,6 +148,63 @@ pnpm run build
 
 Vercel 只发布 `dist/viewer` 中的静态文件，无需模型 CLI、Python、API key 或服务端函数。论文生成仍在本机执行，生成的便携 JSON 在阅读器中本地导入。
 
+## 嵌入式 Pi 循环
+
+选用 `runtime: "pi"` 的连接时，模型调用、论文工具和事件流在 VisPaper 进程内运行，无需启动外部 coding agent。现有 CLI 连接继续可用。
+
+[Pi 配置示例](vispaper.pi.example.json) 使用 `paperpi` 生成、`judgepi` 审查。先在环境中配置 `OPENAI_API_KEY`，也可改为其他 Pi provider、模型与凭证变量，然后运行：
+
+```bash
+# 检查模型配置和凭证变量，不调用模型
+vispaper doctor --config ./vispaper.pi.example.json
+
+vispaper explain https://arxiv.org/pdf/2604.23750 \
+  --config ./vispaper.pi.example.json --open
+
+# 网页生成沿用同一套连接与预算
+vispaper bridge --config ./vispaper.pi.example.json
+```
+
+也可把 Pi 连接合并进现有配置，再用 `--provider paperpi --reviewer judgepi` 选择阶段连接。`apiKeyEnv` 保存变量名，不保存密钥；未指定时使用 Pi provider 自身的认证，不读取其他 CLI 的登录凭证。API 与订阅连接的认证和计费由各 provider 决定。
+
+各阶段按需提供 `search_paper`、`read_page`、`read_evidence`、`validate_candidate`、`render_preview` 和 `submit_result`。没有 shell、任意文件操作或委派工具。原页工具可返回提取的 JPEG，图像输入还取决于模型能力。预览使用现有渲染器，带草稿标识并保留 `verification.passed: false`；它检查可渲染性，不代表完成了截图或视觉质量审查。
+
+审查发现 error 后，writer 可替换相关主张或完整章节，也可追加经原文核对的新证据。已有证据的 ID、页码和引文不可改写。补丁经过全量结构、引用和数字校验后，必须再次接受独立审查。仍有 error 或预算耗尽时，运行失败，不发布本次最终报告。缓存恢复会复用已验证的阶段和补丁。
+
+```json
+{
+  "agent": {
+    "mode": "auto",
+    "maxSteps": 32,
+    "maxTokens": 160000,
+    "maxDurationMs": 1200000,
+    "maxRevisions": 2
+  }
+}
+```
+
+`auto` 在选用 Pi 连接时启用修正循环；纯 CLI 保持阶段模式。`staged` 表示审查有错即停止；`loop` 显式启用循环，也可用于 CLI 连接。`maxSteps` 覆盖整个运行，包含结构修复、工具后的继续请求和审查；每次 Pi complete 调用另限 12 次模型请求、64 次工具调用。
+
+token 按 provider 返回的用量累计，达到阈值后停止接受结果；最后一次请求的输入用量可能让总数越过阈值。每次输出另受连接的 `maxOutputTokens` 限制。CLI 未提供的 token 记入 `unmeteredCalls`，无法用 token 预算精确限制。总时限由 `maxDurationMs` 控制。
+
+`run.json` 记录预算、状态和修正次数；`agent-events.jsonl` 按 runId 追加模型、工具和修正事件；`.loop/` 保存各轮候选、审查与补丁；`.previews/` 保存请求过的草稿 HTML。报告格式与 Viewer 继续沿用。
+
+本地兼容 API 的连接可以写成：
+
+```json
+{
+  "runtime": "pi",
+  "provider": "local-model",
+  "model": "your-tool-capable-model",
+  "api": "openai-completions",
+  "baseUrl": "http://127.0.0.1:1234/v1",
+  "timeoutMs": 180000,
+  "maxOutputTokens": 12000
+}
+```
+
+自定义 `baseUrl` 需声明 `api`，支持 `openai-completions`、`openai-responses`、`anthropic-messages`。远程自定义地址还需显式指定 `apiKeyEnv`。本地无密钥服务使用固定非秘密占位值满足 OpenAI 客户端要求，不继承其他服务的密钥。
+
 ## 处理自己的论文
 
 ```bash
@@ -233,7 +290,7 @@ npm run vispaper -- schemas --out schemas
 
 ## 模型连接层
 
-本版选择直接调用 CLI，并通过 `AIProvider.complete()` 隔离业务流程。适配器使用参数数组启动子进程，不经 shell 拼接 prompt，在临时工作目录运行，不复制或读取账号密钥。
+CLI 方式通过 `AIProvider.complete()` 隔离业务流程。适配器使用参数数组启动子进程，不经 shell 拼接 prompt，在临时工作目录运行，不复制或读取账号密钥。嵌入式 Pi 使用同一完成接口，并额外接收受控论文工具和共享预算。
 
 | Provider | 调用方式                                 | 输入                     | 最终回答                     |
 | -------- | ---------------------------------------- | ------------------------ | ---------------------------- |

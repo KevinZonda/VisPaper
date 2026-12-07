@@ -3,7 +3,7 @@ import { validateAnalysis, validateNarrative } from "./validation.js";
 import { visualEntries } from "./content.js";
 
 /** Validate the full artifact at both the CLI and Viewer boundary. */
-export function parseReport(value: unknown, portable = false): Report {
+export function parseReport(value: unknown, portable = false, allowDraft = false): Report {
   if (typeof value !== "object" || value === null || Array.isArray(value))
     throw new Error("Expected a VisPaper report object.");
   if (![1, 2].includes((value as { version?: number }).version ?? 0))
@@ -20,7 +20,7 @@ export function parseReport(value: unknown, portable = false): Report {
   ];
   const pages = report.source.pages.map((page) => page.number);
   if (new Set(pages).size !== pages.length) errors.push("Source page numbers must be unique.");
-  if (!report.verification.passed) errors.push("This report has not passed its generation checks.");
+  if (!allowDraft && !report.verification.passed) errors.push("This report has not passed its generation checks.");
   const domIds = [
     "top", "verification", "evidence-dialog", "evidence-title", "evidence-meta",
     "evidence-quote", "evidence-image", "evidence-page-text", "close-evidence",
