@@ -133,7 +133,7 @@ export class CliProvider implements AIProvider {
   ) {}
   get cacheKey(): string {
     return JSON.stringify({
-      adapter: 2,
+      ...(this.backend === "codex" ? { adapter: 2 } : {}),
       name: this.name,
       backend: this.backend,
       command: this.options.command,
@@ -200,8 +200,10 @@ export class CliProvider implements AIProvider {
       }
       if (!text.trim())
         throw new Error(`${this.name} returned an empty answer`);
-      if (this.backend === "codex" && request.schema)
-        text = JSON.stringify(decodeStructuredOutput(parseJSON(text), request.schema));
+      if (this.backend === "codex" && request.schema) {
+        try { text = JSON.stringify(decodeStructuredOutput(parseJSON(text), request.schema)); }
+        catch { /* Keep malformed output for the pipeline's existing repair path. */ }
+      }
       return {
         text: text.trim(),
         provider: this.name,
