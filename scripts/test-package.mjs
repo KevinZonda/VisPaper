@@ -507,7 +507,7 @@ try {
     assert.equal(request.url, "/v1/chat/completions");
     const properties = body.tools.find(tool => tool.function.name === "submit_result").function.parameters.properties;
     const data = properties.appendEvidence ? { appendEvidence: [], replaceClaims: [], replaceSections: [nativeNarrative.sections[0]] }
-      : properties.issues ? (++nativeReviews === 1 ? { summary: "Fix guarantee", issues: [{ severity: "error", sectionId: nativeNarrative.sections[0].id, message: "Unsupported guarantee" }] } : { summary: "Corrected", issues: [] })
+      : properties.issues ? (++nativeReviews === 1 ? { summary: "Fix guarantee", issues: [{ severity: "error", category: "factual", sectionId: nativeNarrative.sections[0].id, message: "Unsupported guarantee" }] } : { summary: "Corrected", issues: [] })
       : properties.sections ? nativeDraft : nativeFixture.analysis;
     response.writeHead(200, { "Content-Type": "text/event-stream" });
     const frame = { id: `native-${nativeCalls}`, object: "chat.completion.chunk", created: 1, model: "native-fixture" };
@@ -541,8 +541,16 @@ try {
     assert.equal(state.agent.loop, true); assert.equal(state.agent.revisions, 1); assert.equal(state.agent.tokens, 150);
   });
   assert.equal(nativeCalls, 5); assert.equal(await readFile(trace, "utf8"), externalCalls);
+  const rechecked = JSON.parse(await run(cli, ["review", join(demo.output, "report.json"),
+    "--config", nativeConfig, "--out", join(work, "rechecked report"), "--format", "json", "--json"]));
+  assert.equal(nativeCalls, 6, "Re-review calls only the reviewer, without regenerating analysis or narrative");
+  const recheckedReport = JSON.parse(await readFile(rechecked.portable, "utf8"));
+  assert.equal(recheckedReport.verification.passed, true);
+  const recheckedState = JSON.parse(await readFile(join(rechecked.output, "run.json"), "utf8"));
+  assert.equal(recheckedState.operation, "review"); assert.equal(recheckedState.agent.steps, 1);
+  await assert.rejects(run(cli, ["review", join(demo.output, "report.json"), "--reviewer", "none"]), /requires a reviewer/);
   console.log(
-    "PASS: installed CLI, exports, stage routing, handoff, bridge PDF generation, and embedded Pi review/repair loop without an outer agent.",
+    "PASS: installed CLI, exports, stage routing, handoff, bridge PDF generation, embedded Pi review/repair loop, and re-review without regeneration.",
   );
   console.log(
     "Model calls used deterministic fixtures; no live AI request was made.",

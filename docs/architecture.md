@@ -42,11 +42,15 @@ CLI 默认导出离线 HTML 和 `report.portable.json`。`--format json` 跳过 
 
 `AgentRun` 为整个 paper run 共享模型步数、已报告 token、工具调用和总时限。Pi 在每次模型请求前申请步骤，消息完成后累计用量；CLI 的一次完成计一个步骤，未报告 token 记为 unmetered。输出额度取模型上限、maxOutputTokens 和剩余预算中的最小值。输入用量在返回后才能计入，达到阈值会拒绝接受结果，不能保证最后一次请求绝不超支。
 
-`paper-tools.ts` 暴露论文搜索、分页读取、证据查询、候选验证和受控预览。参数经过 JSON schema 和 Zod 校验；图片仅可读取输出目录中的已提取 JPEG，并核对真实路径。搜索复用原文索引，忽略空白、排版引号和行末断词，返回原文偏移与连续文本。摘录阶段仅提供候选验证，初始叙事仅提供验证和预览，避免跨阶段引入未入账的测量；分析、审查、修正可检索原文。没有 shell、任意文件访问、浏览器或委派工具。
+`paper-tools.ts` 暴露论文搜索、分页读取、证据查询、候选验证和受控预览。参数经过 JSON schema 和 Zod 校验；文件图片仅可读取输出目录中的已提取 JPEG，并核对真实路径；复审也支持报告中已内嵌的 JPEG/PNG/WebP，图片工具限制 4 MiB。搜索复用原文索引，忽略空白、排版引号和行末断词，返回原文偏移与连续文本。摘录阶段仅提供候选验证，初始叙事仅提供验证和预览，避免跨阶段引入未入账的测量；分析、审查、修正可检索原文。没有 shell、任意文件访问、浏览器或委派工具。
 
 Pi 根据模型 contextWindow 计算原文字节预算，预留提示、工具和输出空间；在项目 400 KiB 上限内，能容纳的论文直接进入分析，超出才逐块摘录。submit_result 先执行应用的 schema、grounding 和语义约束检查，失败作为工具结果反馈到原会话；普通 JSON 结果也必须通过相同检查，不能用自然结束绕过验证。外层 structured() 仍独立复验。到最后一轮时，在 prepareNextTurnWithContext 中收敛工具，并让 Pi 的声明变更进入模型上下文。每次 complete() 创建新 Pi Agent，review 不继承 writer 的会话。
 
-`agent.mode=auto` 在选用 Pi 连接时启用有限修正，纯 CLI 默认保持阶段模式。review error 触发 `revision.ts` 的补丁协议：追加 evidence、替换已有 claim、替换已有 section；已有证据不可覆盖。新增引文先定位回原文，再对完整 analysis/narrative 校验。未涉及的内容保持原数据，章节顺序不变。新的独立 review 接受候选后才能发布；warning 保留在报告中。超出修正次数仍有 error 会失败。
+`review.ts` 要求审查模型明确分类问题，以 `factual-gate-v1` 派生发布决定。事实、依据、数值、比较条件（factual/evidence/numeric/comparison）的 error 阻断；清晰度和展示建议（clarity/presentation）进入 warning，并记录 modelSeverity。原始 review 不改写，不根据消息关键词推断类别；旧的无分类 error 保持阻断。错误的科学含义、数值或比较条件不得用建议类别绕过。能容纳时，审查提示同时提供原文与候选；Pi 也可查阅原页。
+
+`agent.mode=auto` 在选用 Pi 连接时启用有限修正，纯 CLI 默认保持阶段模式。阻断问题触发 `revision.ts` 的补丁协议：追加 evidence、替换已有 claim、替换已有 section；已有证据不可覆盖。新增引文先定位回原文，再对完整 analysis/narrative 校验。未涉及的内容保持原数据，章节顺序不变。新的独立 review 接受候选后才能发布；warning 保留在报告中。超出修正次数仍有阻断问题会失败。
+
+`recheck.ts` 为 `vispaper review` 读取完整报告或失败运行的三份中间数据，经完整解析与证据验证、v1→v2 归一化、受限图片内嵌后传入 pipeline.resumeCandidate。该路径跳过提取、摘录、分析和初次叙事，要求 reviewer，复用审查、修正与发布流程。`review.json` 保留原模型结果，`review.gate.json` 记录应用判断；每轮另存 `.reviews/<runId>/`。原地复审前备份旧运行、审查、报告和 `.loop/`，不会覆盖原始判断而不留记录。
 
 阶段缓存包含 prompt、连接参数和工具声明；schema 随 prompt 进入缓存键，命中后仍验证内容。`.loop/` 保存候选、review 和补丁，`agent-events.jsonl` 按 runId 追加事件，`run.json` 保存最终状态与预算。最终文件先在 `.pending-<runId>/` 渲染，确认运行仍有效后移入输出目录；旧报告仍需按 run.json 判断是否属于本次成功运行。
 

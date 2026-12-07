@@ -15,11 +15,13 @@ import {
   narrativeSchema,
   reportSchema,
   jsonSchema,
+  type ReaderOptions,
 } from "./schema.js";
 import { prepareInput, inputName } from "./input.js";
 import { runProcess } from "./process.js";
 import { parseReport } from "./report.js";
 import { startBridge } from "./bridge.js";
+import { loadReviewCandidate } from "./recheck.js";
 
 const version = (
   JSON.parse(
@@ -33,6 +35,7 @@ const print = (text: string, data: unknown): void =>
 const help = `VisPaper — 本地论文 → 有出处的交互式 HTML
 
   vispaper explain <paper.pdf | PDF_URL> [options]
+  vispaper review <report.json | output-directory> [options]
   vispaper doctor [--smoke] [--provider NAME]
   vispaper config [--config FILE] [--json]
   vispaper demo [--out directory]
@@ -76,6 +79,7 @@ agent.mode=auto 时，选用 Pi 连接会启用审查修正循环；CLI 连接�
 扫描 PDF 需先做 OCR。
 HTML 内嵌脚本和页面图像，可离线打开。Ctrl+C 取消当前模型进程。
 export 将已有讲解导出为 report.portable.json，可直接拖入静态 Viewer。
+review 只复审已有候选；要求启用 reviewer，通过后导出，原始审查与门槛判断分别保留。
 `;
 
 async function main(): Promise<void> {
@@ -344,15 +348,21 @@ async function main(): Promise<void> {
     if (flags.open) await launchBridge(input);
     return;
   }
-  if (command !== "explain")
+  if (command !== "explain" && command !== "review")
     throw new Error(`Unknown command: ${command}\n${help}`);
   if (!positionals[1])
-    throw new Error("Provide a local .pdf, .md, .txt file or a PDF URL");
+    throw new Error(command === "review" ? "Provide a saved report.json or output directory" : "Provide a local .pdf, .md, .txt file or a PDF URL");
+  if (command === "review" && pipeline.review === null)
+    throw new Error("review requires a reviewer; --reviewer none cannot bypass review");
   const source = positionals[1];
-  const output = resolve(flags.out ?? join("output", inputName(source)));
   const language = flags.language ?? config.reader.language;
   if (language !== "zh" && language !== "en")
     throw new Error("language must be zh or en");
+  const reader: ReaderOptions = { ...config.reader, language,
+    audience: flags.audience ?? config.reader.audience,
+    minutes: number(flags.minutes, config.reader.minutes, 3, 60) };
+  const candidate = command === "review" ? await loadReviewCandidate(source, { reader, provider: pipeline.analysis }) : undefined;
+  const output = resolve(flags.out ?? candidate?.directory ?? join("output", inputName(source)));
   const controller = new AbortController();
   const abort = (): void => controller.abort();
   process.once("SIGINT", abort);
@@ -366,7 +376,7 @@ async function main(): Promise<void> {
   );
   heartbeat.unref();
   try {
-    const prepared = await prepareInput(source, output, controller.signal);
+    const prepared = candidate ? { file: resolve(source), url: undefined } : await prepareInput(source, output, controller.signal);
     await explainPaper({
       input: prepared.file,
       sourceUrl: prepared.url,
@@ -378,12 +388,8 @@ async function main(): Promise<void> {
         pipeline.review === null
           ? undefined
           : connection(pipeline.review, false),
-      reader: {
-        ...config.reader,
-        language,
-        audience: flags.audience ?? config.reader.audience,
-        minutes: number(flags.minutes, config.reader.minutes, 3, 60),
-      },
+      reader: candidate?.report.reader ?? reader,
+      resumeCandidate: candidate?.report,
       agent: config.agent,
       force: flags.force,
       format: outputFormat,

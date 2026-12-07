@@ -171,7 +171,18 @@ vispaper bridge --config ./vispaper.pi.example.json
 
 Pi 按模型上下文容量预留工具、提示和输出空间；能容纳的论文直接提供完整原文，超出才分块摘录。摘录阶段只使用给定文本和候选校验，初始叙事只使用已核实的分析与证据；分析、审查和修正阶段可按需补读原页。论文搜索忽略排版换行、行末断词和排版引号，同时返回原始连续文本。`submit_result` 会立即核对候选，将具体错误反馈到同一会话；外层仍独立复验。每次 Pi 调用预留最后三次请求进行提交与纠错，仅保留提交工具，帮助模型在上限内完成。
 
-审查发现 error 后，writer 可替换相关主张或完整章节，也可追加经原文核对的新证据。已有证据的 ID、页码和引文不可改写。补丁经过全量结构、引用和数字校验后，必须再次接受独立审查。仍有 error 或预算耗尽时，运行失败，不发布本次最终报告。缓存恢复会复用已验证的阶段和补丁。
+审查的每条问题包含 category 和 severity。`factual`（事实）、`evidence`（引用与依据）、`numeric`（数值）、`comparison`（比较条件）中的 error 阻断导出；`clarity`（清晰度）、`presentation`（展示建议）作为 warning 保留，即使模型把它们标成 error。数值错误、无依据的结论、混用评分口径仍须按对应事实类别处理。程序不按问题文字中的关键词猜类别；缺少分类的旧 error 仍视为阻断。
+
+有阻断问题时，writer 可替换相关主张或完整章节，也可追加经原文核对的新证据。已有证据的 ID、页码和引文不可改写。补丁经过全量结构、引用和数字校验后，必须再次接受独立审查。仍有阻断问题或预算耗尽时，运行失败，不发布本次最终报告。缓存恢复会复用已验证的阶段和补丁。
+
+只复审已有讲解或失败运行的候选，不重新提取论文、分析或生成叙事：
+
+```bash
+vispaper review output/my-paper --config ./vispaper.deepseek.example.json
+vispaper review output/my-paper/report.json --out output/rechecked --open
+```
+
+目录输入读取 `source.json`、`analysis.json`、`narrative.json`，不会误用上次成功运行的旧报告。复审要求启用 reviewer；通过后沿用相同导出流程，真实错误可按配置进入修正循环。文件输入保留原报告的读者信息；目录输入优先使用 `run.json` 的 reader，旧运行缺失时才使用当前配置或读者参数。`--force` 可跳过复审缓存。
 
 ```json
 {
@@ -189,7 +200,7 @@ Pi 按模型上下文容量预留工具、提示和输出空间；能容纳的�
 
 token 按 provider 返回的用量累计，达到阈值后停止接受结果；最后一次请求的输入用量可能让总数越过阈值。每次输出另受连接的 `maxOutputTokens` 限制。CLI 未提供的 token 记入 `unmeteredCalls`，无法用 token 预算精确限制。总时限由 `maxDurationMs` 控制。
 
-`run.json` 记录预算、状态和修正次数；`agent-events.jsonl` 按 runId 追加模型、工具和修正事件；`.loop/` 保存各轮候选、审查与补丁；`.previews/` 保存请求过的草稿 HTML。报告格式与 Viewer 继续沿用。
+`run.json` 记录操作、读者、预算、状态和修正次数；`agent-events.jsonl` 按 runId 追加模型、工具和修正事件。`review.json` 保留模型原始判断，`review.gate.json` 保存应用门槛和 modelSeverity；建议进入最终报告的 warnings，调整过级别时保留原标记说明。`.loop/` 保存各轮候选、审查与补丁；`.reviews/<runId>/` 保存本轮原始审查与门槛，原地复审前还会备份旧审查、运行状态和循环记录；`.previews/` 保存请求过的草稿 HTML。报告格式与 Viewer 继续沿用。
 
 本地兼容 API 的连接可以写成：
 

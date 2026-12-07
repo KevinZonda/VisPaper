@@ -1,7 +1,7 @@
 import { readFile, realpath } from "node:fs/promises";
 import { resolve, sep } from "node:path";
 import { z } from "zod";
-import { jsonSchema, type PaperSource, type Analysis } from "./schema.js";
+import { jsonSchema, inlineImagePattern, type PaperSource, type Analysis } from "./schema.js";
 import type { DomainTool } from "./providers.js";
 import { findSourceSpans } from "./grounding.js";
 
@@ -39,6 +39,11 @@ export function paperTools(options: {
         const data = { page: number, offset, text: page.text.slice(offset, offset + length),
           nextOffset: offset + length < page.text.length ? offset + length : null, imageAvailable: !!page.image };
         if (!includeImage || !page.image) return { data };
+        if (inlineImagePattern.test(page.image)) {
+          const [header, base64] = page.image.split(",") as [string, string];
+          if (Buffer.byteLength(base64, "base64") > 4 * 1024 * 1024) throw new Error("Page image exceeds 4 MiB");
+          return { data, image: { data: base64, mimeType: header.slice(5, -7) as "image/jpeg" | "image/png" | "image/webp" } };
+        }
         const root = await realpath(options.output), file = await realpath(resolve(root, page.image));
         if (!file.startsWith(root + sep)) throw new Error("Page image is outside the paper output directory");
         const bytes = await readFile(file);

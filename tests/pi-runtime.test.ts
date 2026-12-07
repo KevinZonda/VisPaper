@@ -218,8 +218,8 @@ test("native loop validates, previews, repairs only affected content and indepen
     }
     if (phase === "review") {
       reviews++;
-      const warning = { severity: "warning", sectionId: narrative.sections[0]!.id, message: "NONBLOCKING_MARKER: reader assumptions remain explicit." };
-      return { tool: "submit_result", args: reviews === 1 ? { summary: "Overstated guarantee", issues: [{ severity: "error", sectionId: narrative.sections[0]!.id, message: "Remove the unsupported guarantee." }, warning] } : { summary: "The guarantee was corrected", issues: [warning] } };
+      const warning = { severity: "warning", category: "clarity", sectionId: narrative.sections[0]!.id, message: "NONBLOCKING_MARKER: reader assumptions remain explicit." };
+      return { tool: "submit_result", args: reviews === 1 ? { summary: "Overstated guarantee", issues: [{ severity: "error", category: "factual", sectionId: narrative.sections[0]!.id, message: "Remove the unsupported guarantee." }, warning] } : { summary: "The guarantee was corrected", issues: [warning] } };
     }
     return { tool: "submit_result", args: phase === "analysis" ? report.analysis : phase === "narrative" ? draft : patch };
   });
@@ -254,7 +254,7 @@ test("native review loop stops at its revision limit and never exports a rejecte
   const { provider } = await mock(body => {
     const properties = body.tools.find((tool: any) => tool.function.name === "submit_result").function.parameters.properties;
     return { tool: "submit_result", args: properties.appendEvidence ? { appendEvidence: [], replaceClaims: [], replaceSections: [section] }
-      : properties.issues ? { summary: "Still unsupported", issues: [{ severity: "error", sectionId: section.id, message: "Unsupported comparison" }] }
+      : properties.issues ? { summary: "Still unsupported", issues: [{ severity: "error", category: "comparison", sectionId: section.id, message: "Unsupported comparison" }] }
       : properties.sections ? narrative : report.analysis };
   });
   const output = join(root, "rejected");

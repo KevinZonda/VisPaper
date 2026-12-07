@@ -300,6 +300,7 @@ test("serious model review errors stop export and persist failure state", async 
           issues: [
             {
               severity: "error",
+              category: "comparison",
               sectionId: "results",
               message: "Unsupported comparison",
             },
