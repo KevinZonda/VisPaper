@@ -20,7 +20,8 @@ import {
 import { prepareInput, inputName } from "./input.js";
 import { runProcess } from "./process.js";
 import { parseReport } from "./report.js";
-import { startBridge } from "./bridge.js";
+import { startBridge, type BridgeOptions } from "./bridge.js";
+import { startWeb } from "./web.js";
 import { loadReviewCandidate } from "./recheck.js";
 import { TerminalProgress } from "./progress.js";
 import { LocalLibrary, defaultStateDirectory } from "./library.js";
@@ -226,7 +227,7 @@ async function main(): Promise<void> {
         profiles[alias] = options(pipeline.review, false); bridgePipeline.review = alias;
       } else profiles[pipeline.review] = options(pipeline.review, false);
     }
-    const bridge = await startBridge({
+    const bridgeOptions: BridgeOptions = {
       config: { ...config, providers: profiles, pipeline: bridgePipeline, reader: { ...config.reader, language,
         audience: flags.audience ?? config.reader.audience,
         minutes: number(flags.minutes, config.reader.minutes, 3, 60) } },
@@ -236,7 +237,8 @@ async function main(): Promise<void> {
       port: number(flags.port, 0, 0, 65535), viewer: flags.viewer, report, generate,
       cacheIdentity: JSON.stringify({ excerpts: options(pipeline.excerpts), analysis: options(pipeline.analysis),
         narrative: options(pipeline.narrative), review: pipeline.review === null ? null : options(pipeline.review, false) }),
-    });
+    };
+    const bridge = command === "web" ? await startWeb(bridgeOptions, !!flags.out) : { ...await startBridge(bridgeOptions), reused: false };
     let hostedReady = false;
     const preferLocal = flags.local || (command === "web" && !flags.viewer);
     if (!preferLocal) {
@@ -248,13 +250,13 @@ async function main(): Promise<void> {
       if (!hostedReady) console.error("线上 Viewer 尚未更新或无法访问，已使用 CLI 自带的本机 Viewer。");
     }
     const url = hostedReady ? bridge.url : bridge.localUrl;
-    print(`Viewer: ${url}\n${hostedReady ? `本机 Viewer: ${bridge.localUrl}\n` : ""}${command === "web" ? "本地工作区" : "桥接"}已启动；保持终端运行，Ctrl+C 断开连接。`,
-      { url, localUrl: bridge.localUrl, hostedUrl: bridge.url, endpoint: bridge.endpoint, generate });
+    print(`Viewer: ${url}\n${hostedReady ? `本机 Viewer: ${bridge.localUrl}\n` : ""}${bridge.reused ? "已打开现有工作区；后台实例继续运行。" : `${command === "web" ? "本地工作区" : "桥接"}已启动；保持终端运行，Ctrl+C 断开连接。`}`,
+      { url, localUrl: bridge.localUrl, hostedUrl: bridge.url, endpoint: bridge.endpoint, generate, reused: bridge.reused });
     const close = (): void => {
       process.removeListener("SIGINT", close); process.removeListener("SIGTERM", close);
       void bridge.close().catch(error => { console.error(String(error)); process.exitCode = 1; });
     };
-    process.once("SIGINT", close); process.once("SIGTERM", close);
+    if (!bridge.reused) { process.once("SIGINT", close); process.once("SIGTERM", close); }
     if (!flags["no-open"]) {
       try {
         const command = process.platform === "darwin" ? "/usr/bin/open" : process.platform === "win32" ? "rundll32.exe" : "xdg-open";

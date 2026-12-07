@@ -20,6 +20,7 @@ import { prerequisiteConcept } from "./prerequisites.js";
 import type { Background } from "./background-schema.js";
 import type { Report } from "./schema.js";
 import type { PiUsageSummary } from "./usage.js";
+import { bridgeConfigHash, publishBridge, forgetBridge } from "./bridge-discovery.js";
 
 const readerSchema = z.object({
   audience: z.string().trim().min(1).max(2000).optional(),
@@ -96,7 +97,7 @@ export async function startBridge(options: BridgeOptions) {
     for (const root of options.libraryRoots ?? []) await library.importDirectory(root);
   } catch (error) { await queue.close(); throw error; }
   const token = randomBytes(32).toString("hex");
-  let endpoint = "", closing = false, shutdown: Promise<void> | undefined;
+  let endpoint = "", closing = false, shutdown: Promise<void> | undefined, discoveryOwner: string | undefined;
   const json = (response: ServerResponse, status: number, value: unknown): void => {
     response.writeHead(status, { "Content-Type": "application/json; charset=utf-8" }); response.end(JSON.stringify(value));
   };
@@ -236,12 +237,19 @@ export async function startBridge(options: BridgeOptions) {
   try { await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(options.port ?? 0, "127.0.0.1", resolve); }); }
   catch (error) { await queue.close(); throw error; }
   endpoint = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  try {
+    if (options.generate) discoveryOwner = await publishBridge(directory, { endpoint, token, output,
+      configHash: bridgeConfigHash(options.config), viewerOrigin: viewer.origin });
+  } catch (error) { await queue.close(); await new Promise<void>(resolve => server.close(() => resolve())); throw error; }
   const connection = { endpoint, token, ...(options.report ? { report: "initial" } : {}) };
   queue.start();
   return { endpoint, token, url: connectionUrl(viewer.href, connection), localUrl: connectionUrl(`${endpoint}/viewer/`, connection),
     close(): Promise<void> {
       if (shutdown) return shutdown; closing = true;
-      shutdown = (async () => { await queue.close(); await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve())); })();
+      shutdown = (async () => {
+        try { await queue.close(); await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve())); }
+        finally { if (discoveryOwner) await forgetBridge(directory, discoveryOwner); }
+      })();
       return shutdown;
     } };
 }

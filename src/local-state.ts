@@ -3,6 +3,10 @@ import { dirname } from "node:path";
 import { randomUUID } from "node:crypto";
 import { setTimeout } from "node:timers/promises";
 
+export class WorkspaceInUseError extends Error {
+  constructor(readonly file: string) { super(`Local workspace is already in use: ${file}`); }
+}
+
 export async function atomicJSON(file: string, value: unknown): Promise<void> {
   await mkdir(dirname(file), { recursive: true });
   const temp = `${file}.${randomUUID()}.tmp`;
@@ -43,7 +47,7 @@ export async function fileLock(file: string, waitMs = 5000): Promise<() => Promi
           }
         }
       } catch (failure) { if ((failure as NodeJS.ErrnoException).code === "ENOENT") continue; throw failure; }
-      if (Date.now() >= deadline) throw new Error(`Local workspace is already in use: ${file}`);
+      if (Date.now() >= deadline) throw new WorkspaceInUseError(file);
       await setTimeout(20);
     }
   }
