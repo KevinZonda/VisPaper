@@ -8,6 +8,8 @@ await build({
   platform: "browser",
   format: "iife",
   target: "es2022",
+  jsx: "automatic",
+  define: { "process.env.NODE_ENV": '"production"' },
 });
 await copyFile("src/styles.css", "dist/styles.css");
 await chmod("dist/cli.js", 0o755);

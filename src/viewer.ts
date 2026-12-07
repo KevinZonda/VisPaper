@@ -6,13 +6,11 @@ import type { Report } from "./schema.js";
 import type { LibraryEntry, ReadingPosition } from "./bridge-protocol.js";
 import { captureReadingPosition, restoreReadingPosition } from "./reading-position.js";
 import { replaceViewerLocation } from "./viewer-location.js";
+import { mountAppShell } from "./react/app-shell.js";
 
-const input = document.querySelector<HTMLInputElement>("#report-file")!;
-const home = document.querySelector<HTMLElement>("#viewer-home")!;
+const shell = mountAppShell({ openFile, openDemo });
 const root = document.querySelector<HTMLElement>("#reader-root")!;
 const errorBox = document.querySelector<HTMLElement>("#import-error")!;
-const status = document.querySelector<HTMLElement>("#import-status")!;
-const demo = document.querySelector<HTMLButtonElement>("#load-demo")!;
 const maxBytes = 100 * 1024 * 1024;
 let dispose: (() => void) | undefined;
 let request = 0;
@@ -47,14 +45,14 @@ function readingControls(): void {
     void bridge.saveReading(id, captureReadingPosition(root), !reading.completed).then(value => {
       if (reading?.id === id && value) reading = value;
       readingControls();
-    }).catch(error => { status.textContent = `阅读状态未保存：${String(error)}`; }).finally(() => { complete.disabled = false; });
+    }).catch(error => { shell.setStatus(`阅读状态未保存：${String(error)}`); }).finally(() => { complete.disabled = false; });
   };
 }
 async function openReport(read: () => Promise<string>, label: string, navigation: "new" | "child" | "back" = "new", libraryId?: string): Promise<boolean> {
   const current = ++request;
   await saveReading();
-  errorBox.hidden = true;
-  status.textContent = `正在打开 ${label}…`;
+  shell.setError();
+  shell.setStatus(`正在打开 ${label}…`);
   try {
     const text = await read();
     if (current !== request) return false;
@@ -77,8 +75,7 @@ async function openReport(read: () => Promise<string>, label: string, navigation
     currentReport = report; reading = tracked; restoring = true;
     dispose?.();
     root.innerHTML = html;
-    root.hidden = false;
-    home.hidden = true;
+    shell.showReport();
     dispose = mountReader(root, report, { canGenerate: bridge.canGenerate, explain: bridge.explain, enrich: bridge.enrich,
       updated: value => { if (currentReport === value) currentText = JSON.stringify(value); },
       openRelated: (text, label) => openReport(async () => text, label, "child") });
@@ -109,13 +106,12 @@ async function openReport(read: () => Promise<string>, label: string, navigation
       restoring = false;
       clearTimeout(readingTimer); readingTimer = setTimeout(() => void saveReading(), 900);
     }));
-    status.textContent = "";
+    shell.setStatus("");
     return true;
   } catch (error) {
     if (current !== request) return false;
-    status.textContent = "";
-    errorBox.textContent = `无法打开这份讲解。\n${error instanceof Error ? error.message : String(error)}`;
-    errorBox.hidden = false;
+    shell.setStatus("");
+    shell.setError(`无法打开这份讲解。\n${error instanceof Error ? error.message : String(error)}`);
     errorBox.scrollIntoView({ behavior: "instant", block: "start" });
     return false;
   }
@@ -129,20 +125,15 @@ function openFile(file: File): void {
 }
 
 document.addEventListener("click", (event) => {
-  if ((event.target instanceof Element ? event.target : null)?.closest("[data-open-report]")) input.click();
+  if ((event.target instanceof Element ? event.target : null)?.closest("[data-open-report]")) shell.pickFile();
 });
-input.addEventListener("change", () => {
-  const file = input.files?.[0];
-  input.value = "";
-  if (file) openFile(file);
-});
-demo.addEventListener("click", () => {
+function openDemo(): void {
   void openReport(async () => {
     const response = await fetch(new URL("./demo.json", location.href));
     if (!response.ok) throw new Error("示例暂时无法加载，请稍后重试。");
     return response.text();
   }, "教学示例");
-});
+}
 
 let depth = 0;
 document.addEventListener("dragenter", (event) => {

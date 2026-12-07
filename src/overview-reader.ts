@@ -41,11 +41,13 @@ export function mountOverview(container: HTMLElement, report: Report): () => voi
       label.setAttribute("x", String((from.x + to.x + positions.nodeWidth) / 2));
       label.setAttribute("y", String((from.y + to.y + positions.nodeHeight) / 2 - 12));
     }
-    for (const region of svg.querySelectorAll<SVGElement>("[data-lineage-region]")) {
-      const position = positions.regions.find(item => item.id === region.dataset.lineageRegion);
-      region.toggleAttribute("hidden", !position);
-      if (position) for (const key of ["cx", "cy", "rx", "ry"] as const) region.setAttribute(key, String(position[key]));
-    }
+    const regions = svg.querySelector(".lineage-regions")!;
+    regions.replaceChildren(...positions.regions.map(position => {
+      const region = document.createElementNS("http://www.w3.org/2000/svg", "ellipse");
+      region.setAttribute("class", `lineage-domain-region domain-${position.index}`); region.dataset.lineageRegion = position.id; region.setAttribute("aria-hidden", "true");
+      for (const key of ["cx", "cy", "rx", "ry"] as const) region.setAttribute(key, String(position[key]));
+      return region;
+    }));
     for (const button of root.querySelectorAll<HTMLElement>("[data-lineage-depth]")) button.setAttribute("aria-pressed", String((button.dataset.lineageDepth === "2") === expanded));
     if (!expanded && (selection.kind === "node" && !positions.visible.has(selection.id) || selection.kind === "edge" && !positions.relations.some(edge => edge.id === selection.id))) selection = { kind: "node", id: focus };
     updateSelection();

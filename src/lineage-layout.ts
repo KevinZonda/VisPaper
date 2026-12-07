@@ -77,11 +77,26 @@ export function layoutLineage(overview: Overview, availableWidth = Infinity, exp
   const regions = (overview.domains ?? []).flatMap((domain, index) => {
     const members = new Set(domainMembers(overview, domain.id)), positions = layout.nodes.filter(node => members.has(node.node.id));
     if (!positions.length) return [];
-    const left = Math.min(...positions.map(node => node.x)), right = Math.max(...positions.map(node => node.x + layout.nodeWidth));
-    const top = Math.min(...positions.map(node => node.y)), bottom = Math.max(...positions.map(node => node.y + layout.nodeHeight));
     const hasChildren = overview.domains!.some(item => item.parentId === domain.id), padding = hasChildren ? 28 : 16;
-    return [{ id: domain.id, index, cx: (left + right) / 2, cy: (top + bottom) / 2,
-      rx: (right - left) / Math.SQRT2 + padding, ry: (bottom - top) / Math.SQRT2 + padding }];
+    const enclosure = (items: typeof positions) => {
+      const left = Math.min(...items.map(node => node.x)), right = Math.max(...items.map(node => node.x + layout.nodeWidth));
+      const top = Math.min(...items.map(node => node.y)), bottom = Math.max(...items.map(node => node.y + layout.nodeHeight));
+      return { id: domain.id, index, cx: (left + right) / 2, cy: (top + bottom) / 2,
+        rx: (right - left) / Math.SQRT2 + padding, ry: (bottom - top) / Math.SQRT2 + padding };
+    };
+    const excludesOthers = (region: ReturnType<typeof enclosure>) => layout.nodes.every(node => members.has(node.node.id) ||
+      ((node.x + layout.nodeWidth / 2 - region.cx) / region.rx) ** 2 + ((node.y + layout.nodeHeight / 2 - region.cy) / region.ry) ** 2 >= 1);
+    const direct = positions.filter(node => (distances.get(node.node.id) ?? 0) <= 1);
+    const base = direct.length ? direct : [positions[0]!], main = enclosure(base), anchor = base.find(node => distances.get(node.node.id) === 0) ?? base[0]!;
+    const bubbles = excludesOthers(main) ? [main] : base.map(node => {
+      const pair = enclosure([anchor, node]); return excludesOthers(pair) ? pair : enclosure([node]);
+    });
+    const covered = [...base];
+    for (const node of positions.filter(node => !base.includes(node))) {
+      const nearest = [...covered].sort((a, b) => Math.hypot(a.x - node.x, a.y - node.y) - Math.hypot(b.x - node.x, b.y - node.y))[0]!;
+      const pair = enclosure([nearest, node]); bubbles.push(excludesOthers(pair) ? pair : enclosure([node])); covered.push(node);
+    }
+    return bubbles;
   });
   const minX = Math.min(0, ...regions.map(region => region.cx - region.rx)), minY = Math.min(0, ...regions.map(region => region.cy - region.ry));
   const shiftX = regions.length ? 12 - minX : 0, shiftY = regions.length ? 12 - minY : 0;

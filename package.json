@@ -32,7 +32,9 @@
     "build:viewer": "tsx scripts/build-viewer.ts",
     "prepack": "npm run build",
     "install:cli": "npm run build && npm link --ignore-scripts",
-    "test:package": "node scripts/test-package.mjs"
+    "test:package": "node scripts/test-package.mjs",
+    "dev": "vite",
+    "preview": "vite preview"
   },
   "engines": {
     "node": ">=22.19.0"
