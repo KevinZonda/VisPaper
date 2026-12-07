@@ -49,7 +49,7 @@ async function openReport(read: () => Promise<string>, label: string, navigation
         parents.pop();
         root.querySelector<HTMLElement>("#return-parent")!.hidden = !parents.length;
         history.replaceState(null, "", location.pathname + location.search + parent.hash);
-        requestAnimationFrame(() => window.scrollTo({ top: parent.scroll, behavior: "instant" }));
+        window.scrollTo({ top: parent.scroll, behavior: "instant" });
       });
     };
     document.documentElement.lang = report.reader.language === "zh" ? "zh-CN" : "en";

@@ -167,7 +167,7 @@ export async function startBridge(options: BridgeOptions) {
             input = inputUrl; reader = { ...options.config.reader, ...overrides };
             readingContext = context;
             if (context) {
-              const key = createHash("sha256").update(JSON.stringify({ url: inputURL(input)!.href, reader, pipeline: options.config.pipeline })).digest("hex");
+              const key = createHash("sha256").update(JSON.stringify({ url: inputURL(input)!.href, reader, pipeline: options.config.pipeline, providers: options.config.providers })).digest("hex");
               libraryFile = join(options.output, ".library", `${key}.json`);
               try {
                 const saved = parseReport(JSON.parse(await readFile(libraryFile, "utf8")), true);

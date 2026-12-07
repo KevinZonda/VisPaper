@@ -1,9 +1,9 @@
 import type { Analysis, PaperSource } from "./schema.js";
 import type { Background, BackgroundSource, ConceptPlan } from "./background-schema.js";
-import { findSourceSpans } from "./grounding.js";
+import { groundSourceQuote } from "./grounding.js";
 
 export const titleKey = (value: string): string => value.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
-const contains = (text: string, quote: string): boolean => findSourceSpans(quote, text, 1).length > 0;
+const contains = (text: string, quote: string): boolean => groundSourceQuote(quote, text) !== undefined;
 
 export function validateConceptPlans(plans: ConceptPlan[], analysis: Analysis, source: PaperSource): string[] {
   const errors: string[] = [];

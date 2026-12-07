@@ -29,11 +29,14 @@ export async function resolveReference(reference: NonNullable<ConceptPlan["refer
     const response = await fetcher(endpoint, { signal: requestSignal, headers: { Accept: "application/atom+xml" } });
     if (!response.ok) throw new Error(`arXiv lookup failed: HTTP ${response.status}`);
     if (!response.body) throw new Error("Empty arXiv response");
-    let xml = "";
+    let xml = "", size = 0;
+    const decoder = new TextDecoder();
     for await (const chunk of response.body) {
-      xml += Buffer.from(chunk).toString("utf8");
-      if (Buffer.byteLength(xml) > 1024 * 1024) throw new Error("arXiv metadata exceeds size limit");
+      size += chunk.byteLength;
+      if (size > 1024 * 1024) throw new Error("arXiv metadata exceeds size limit");
+      xml += decoder.decode(chunk, { stream: true });
     }
+    xml += decoder.decode();
     const matches = [...xml.matchAll(/<entry\b[^>]*>([\s\S]*?)<\/entry>/g)].flatMap(match => {
       const title = unescapeXML(match[1]!.match(/<title\b[^>]*>([\s\S]*?)<\/title>/)?.[1] ?? "").replace(/\s+/g, " ").trim();
       const id = match[1]!.match(/<id>https?:\/\/arxiv\.org\/abs\/([^<]+)<\/id>/)?.[1];

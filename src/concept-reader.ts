@@ -70,7 +70,7 @@ export function mountConcepts(container: HTMLElement, report: Report, actions: C
       const concept = concepts.find(concept => concept.id === target.dataset.concept);
       if (!concept) return;
       for (const card of dialog.querySelectorAll<HTMLElement>("[data-concept-card]")) card.hidden = card.dataset.conceptCard !== concept.id;
-      container.querySelector("#concept-title")!.textContent = concept.term;
+      container.querySelector("#concept-title")!.textContent = zh ? "背景知识" : "Background";
       update(concept.id);
       if (!dialog.open) dialog.showModal();
       dialog.scrollTop = 0;

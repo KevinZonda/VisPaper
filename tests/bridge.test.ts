@@ -9,6 +9,7 @@ import { startBridge, type BridgeOptions } from "../src/bridge.js";
 import { normalizeConfig } from "../src/config.js";
 import { createDemo } from "../src/demo.js";
 import { connectionUrl, parseConnection, validateEndpoint, type BridgeJob } from "../src/bridge-protocol.js";
+import { toBlockNarrative } from "../src/content.js";
 
 const origin = "https://papervis.kevinzonda.com";
 async function fixture(run: (context: {
@@ -124,4 +125,31 @@ test("jobs reject concurrent submissions, support cancellation and record failur
   const result = await terminal(api, failed.id);
   assert.equal(result.status, "failed"); assert.equal(result.error, "model unavailable");
   assert.equal((await api(`reports/${failed.id}`)).status, 404);
+}));
+
+test("original-paper tasks reuse portable results across parents and bridge sessions while retaining reader settings", async () => fixture(async ({ portable, start }) => {
+  let calls = 0;
+  const legacy = JSON.parse(portable);
+  const text = JSON.stringify({ ...legacy, version: 2, narrative: toBlockNarrative(legacy.narrative) });
+  const execute: NonNullable<BridgeOptions["execute"]> = async task => {
+    calls++; assert.equal(task.readingContext?.conceptTerm, "PPO");
+    await mkdir(task.output, { recursive: true });
+    await writeFile(join(task.output, "report.portable.json"), text);
+  };
+  const context = { parentTitle: "Parent one", parentSha256: "b".repeat(64), conceptId: "ppo", conceptTerm: "PPO" };
+  const first = client(await start({ generate: true, execute }));
+  const submit = (api: ReturnType<typeof client>, parentTitle: string, language = "zh", url = "https://arxiv.org/abs/1707.06347v2") => api("jobs", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ url, language, readingContext: { ...context, parentTitle } }) });
+  const initial = await (await submit(first, "Parent one")).json();
+  assert.equal((await terminal(first, initial.id)).status, "complete");
+  const second = await (await submit(first, "Parent two", "zh", "https://arxiv.org/pdf/1707.06347v2.pdf")).json();
+  assert.equal(second.reused, true); assert.equal(calls, 1);
+  assert.equal((await (await first(`reports/${second.id}`)).json()).readingContext.parentTitle, "Parent two");
+  const restarted = client(await start({ generate: true, execute }));
+  const reused = await (await submit(restarted, "Parent three")).json();
+  assert.equal(reused.reused, true); assert.equal(calls, 1);
+  const differentReader = await (await submit(restarted, "Parent three", "en")).json();
+  await terminal(restarted, differentReader.id); assert.equal(calls, 2);
+  const invalid = await restarted("jobs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: "https://arxiv.org/abs/1707.06347", readingContext: { ...context, parentSha256: "bad" } }) });
+  assert.equal(invalid.status, 400);
 }));
