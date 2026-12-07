@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import { mkdtemp, readFile, writeFile, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { startWeb } from "../src/web.js";
-import { startBridge, type BridgeOptions } from "../src/bridge.js";
-import { normalizeConfig } from "../src/config.js";
-import { createDemo } from "../src/demo.js";
-import { discoverBridge } from "../src/bridge-discovery.js";
+import { startWeb } from "../src/local/web.js";
+import { startBridge, type BridgeOptions } from "../src/local/bridge.js";
+import { normalizeConfig } from "../src/agent/config.js";
+import { createDemo } from "../src/fixtures/demo.js";
+import { discoverBridge } from "../src/local/bridge-discovery.js";
 
 async function fixture(run: (root: string, options: BridgeOptions) => Promise<void>) {
   const root = await mkdtemp(join(tmpdir(), "vispaper-web-"));

@@ -493,6 +493,25 @@ Kimi 和 mcode 在本机提供 `acp` 子命令；当前 Codex 提供原生 `exec
 
 ## 开发验证
 
+项目按职责拆分为 `core`（数据与校验）、`agent`（生成与审查）、`application`（流程组合）、`local`（本机服务）、`cli`（命令）、`reader`（共享 React 阅读器）、`web`（网页）和 `export`（HTML 与便携产物）。详细依赖方向与入口见 [架构文档](docs/architecture.md)。网页用 Vite 构建，CLI 和 Agent Loop 继续运行在 Node.js。
+
+需要在自己的程序中只生成数据时，可以使用独立的生成入口：
+
+```ts
+import { generateReport, createAIProvider, loadConfig, getProfile } from "./dist/agent/index.js";
+
+const config = await loadConfig(".vispaper.json", true);
+const provider = createAIProvider(getProfile(config, config.pipeline.analysis), config.pipeline.analysis);
+const report = await generateReport({
+  input: "/path/to/paper.pdf",
+  output: "/path/to/output",
+  provider,
+  reader: config.reader,
+});
+```
+
+此调用保存已验证的 `report.json` 和中间文件，不加载网页或 HTML 渲染器。要执行配置中的各阶段绑定、审查和完整导出，CLI 仍是现成入口；程序也可在 `dist/application/index.js` 使用 `explainPaper()` 并显式传入各阶段 Provider。
+
 ```bash
 npm run typecheck
 npm test
@@ -501,7 +520,7 @@ npm run test:package
 node dist/cli.js demo --out output/built-demo
 ```
 
-测试覆盖引文与数值校验、CLI 参数传递、最终回答提取、超时与取消、无效输出修复、缓存、PDF 提取，以及强制 SKILL 的语言选择、缺失报错和提示词注入。
+测试覆盖模块依赖边界、独立生成与发布适配、引文与数值校验、CLI 参数传递、最终回答提取、超时与取消、无效输出修复、缓存、PDF 提取，以及强制 SKILL 的语言选择、缺失报错和提示词注入。
 
 `scripts/browser-qa.mjs` 使用已连接的本地 Kimi Browser Extension 检查真实页面：
 

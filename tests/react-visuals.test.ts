@@ -5,11 +5,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { createComponentsDemo } from "../src/components-demo.js";
-import { visualEntries } from "../src/content.js";
-import { dictionary } from "../src/report-labels.js";
-import { VisualFigure } from "../src/react/visual.js";
-import type { Report, Visual, ReportV2 } from "../src/schema.js";
+import { createComponentsDemo } from "../src/fixtures/components-demo.js";
+import { visualEntries } from "../src/core/content.js";
+import { dictionary } from "../src/reader/report-labels.js";
+import { VisualFigure } from "../src/reader/components/visual.js";
+import type { Report, Visual, ReportV2 } from "../src/core/schema.js";
 
 let directory: string, report: ReportV2;
 before(async () => {

@@ -4,8 +4,8 @@ import { mkdtemp, rm, readFile, writeFile, chmod } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { z } from "zod";
-import { createDemo } from "../src/demo.js";
-import { toBlockNarrative } from "../src/content.js";
+import { createDemo } from "../src/fixtures/demo.js";
+import { toBlockNarrative } from "../src/core/content.js";
 import {
   parseJSON,
   invocation,
@@ -14,13 +14,14 @@ import {
   codexSchema,
   mcodeSchema,
   type AIProvider,
-} from "../src/providers.js";
-import { runProcess } from "../src/process.js";
-import { explainPaper, structured } from "../src/pipeline.js";
-import { validateAnalysis, validateNarrative } from "../src/validation.js";
-import { extractSource } from "../src/source.js";
-import { escapeHTML, safeJSON } from "../src/render.js";
-import type { ReportV1 as Report } from "../src/schema.js";
+} from "../src/agent/providers.js";
+import { runProcess } from "../src/runtime/process.js";
+import { explainPaper } from "../src/application/explain.js";
+import { structured } from "../src/agent/structured.js";
+import { validateAnalysis, validateNarrative } from "../src/core/validation.js";
+import { extractSource } from "../src/ingest/source.js";
+import { escapeHTML, safeJSON } from "../src/export/html.js";
+import type { ReportV1 as Report } from "../src/core/schema.js";
 
 let root: string;
 let report: Report;

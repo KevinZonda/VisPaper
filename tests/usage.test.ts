@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { PiUsageMeter, hasReportedCacheRead, formatPiUsage, formatTokenUsage, addPiUsage, type PiTokenUsage } from "../src/usage.js";
-import { TerminalProgress } from "../src/progress.js";
+import { PiUsageMeter, hasReportedCacheRead, formatPiUsage, formatTokenUsage, addPiUsage, type PiTokenUsage } from "../src/core/usage.js";
+import { TerminalProgress } from "../src/cli/progress.js";
 
 const usage = (overrides: Partial<PiTokenUsage> = {}): PiTokenUsage => ({
   input: 20, output: 10, cacheRead: 80, cacheWrite: 0, totalTokens: 110, cacheReadReported: true, ...overrides,

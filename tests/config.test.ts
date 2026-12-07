@@ -8,8 +8,8 @@ import {
   normalizeConfig,
   resolvePipeline,
   getProfile,
-} from "../src/config.js";
-import { CliProvider } from "../src/providers.js";
+} from "../src/agent/config.js";
+import { CliProvider } from "../src/agent/providers.js";
 
 test("global runtime paths survive partial project configuration and explicit options win", async () => {
   const directory = await mkdtemp(join(tmpdir(), "vispaper-config-"));

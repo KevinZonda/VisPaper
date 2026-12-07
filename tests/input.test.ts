@@ -4,7 +4,7 @@ import { createServer } from "node:http";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { inputName, inputURL, prepareInput } from "../src/input.js";
+import { inputName, inputURL, prepareInput } from "../src/ingest/input.js";
 
 test("arXiv URLs preserve IDs and versions and normalize abstract links", () => {
   assert.equal(

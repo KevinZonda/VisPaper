@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { createChartRuntime, type ChartView } from "../src/react/chart-runtime.js";
-import { createDemo } from "../src/demo.js";
-import { renderReport } from "../src/render.js";
+import { createChartRuntime, type ChartView } from "../src/reader/components/chart-runtime.js";
+import { createDemo } from "../src/fixtures/demo.js";
+import { renderReport } from "../src/export/html.js";
 import { build } from "esbuild";
 
 function chartFixture() {

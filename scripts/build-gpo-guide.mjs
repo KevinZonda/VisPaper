@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { readFile, mkdir, cp, writeFile } from "node:fs/promises";
 import { resolve, join } from "node:path";
-import { parseReport } from "../dist/report.js";
-import { renderReport } from "../dist/render.js";
+import { parseReport } from "../dist/core/report.js";
+import { renderReport } from "../dist/export/html.js";
 
 const input = resolve(process.argv[2] ?? "output/gpo-overview"), output = resolve(process.argv[3] ?? "output/gpo-guide");
 const report = JSON.parse(await readFile(join(input, "report.json"), "utf8"));

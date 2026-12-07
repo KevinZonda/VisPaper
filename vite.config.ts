@@ -12,7 +12,7 @@ function viewerEntry(): Plugin {
       handler(html) {
         return html
           .replace(/<script\s+defer\s+src=["']\.\/viewer\.js["']><\/script>/, '<script type="module" src="/src/viewer.ts"></script>')
-          .replace(/<link\s+rel=["']stylesheet["']\s+href=["']\.\/styles\.css["']\s*\/?\s*>/, '<link rel="stylesheet" href="/src/styles.css"><link rel="stylesheet" href="/viewer/styles.css">');
+          .replace(/<link\s+rel=["']stylesheet["']\s+href=["']\.\/styles\.css["']\s*\/?\s*>/, '<link rel="stylesheet" href="/src/reader/styles.css"><link rel="stylesheet" href="/src/web/styles.css">');
       },
     },
     configureServer(server) {
@@ -25,7 +25,7 @@ function viewerEntry(): Plugin {
         generatedDemo ??= (async () => {
           const directory = await mkdtemp(join(tmpdir(), "vispaper-vite-demo-"));
           try {
-            const { createComponentsDemo } = await server.ssrLoadModule("/src/components-demo.ts");
+            const { createComponentsDemo } = await server.ssrLoadModule("/src/fixtures/components-demo.ts");
             await createComponentsDemo(directory, "json");
             return await readFile(join(directory, "report.portable.json"));
           } finally { await rm(directory, { recursive: true, force: true }); }

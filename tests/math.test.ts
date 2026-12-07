@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { renderInlineMath, renderMathSymbol, escapeHTML } from "../src/format.js";
-import { createDemo } from "../src/demo.js";
-import { renderReportBody } from "../src/report-html.js";
+import { renderInlineMath, renderMathSymbol, escapeHTML } from "../src/reader/format.js";
+import { createDemo } from "../src/fixtures/demo.js";
+import { renderReportBody } from "../src/export/report-html.js";
 
 test("inline LaTeX renders subscripts and expressions amid escaped prose", () => {
   const html = renderInlineMath(String.raw`状态 $s_h$、动作 \(y_h\)，新状态 $s_{h+1}$；$x < y$ & 条件`);

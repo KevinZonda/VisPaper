@@ -4,11 +4,11 @@ import { mkdtemp, mkdir, readFile, writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { setTimeout } from "node:timers/promises";
-import { startBridge } from "../src/bridge.js";
-import { normalizeConfig } from "../src/config.js";
-import { createDemo } from "../src/demo.js";
-import { PiUsageMeter } from "../src/usage.js";
-import type { BridgeJob } from "../src/bridge-protocol.js";
+import { startBridge } from "../src/local/bridge.js";
+import { normalizeConfig } from "../src/agent/config.js";
+import { createDemo } from "../src/fixtures/demo.js";
+import { PiUsageMeter } from "../src/core/usage.js";
+import type { BridgeJob } from "../src/core/bridge-protocol.js";
 
 test("structured job usage survives log rollover, failure, retry and bridge restart", async () => {
   const root = await mkdtemp(join(tmpdir(), "vispaper-queue-usage-"));

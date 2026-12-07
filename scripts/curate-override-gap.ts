@@ -7,11 +7,12 @@ import {
   legacyNarrativeSchema as narrativeSchema,
   type PaperSource,
   type ReportV1 as Report,
-} from "../src/schema.js";
-import { validateAnalysis, validateNarrative } from "../src/validation.js";
-import { saveJSON, structured } from "../src/pipeline.js";
-import { CliProvider } from "../src/providers.js";
-import { renderReport } from "../src/render.js";
+} from "../src/core/schema.js";
+import { validateAnalysis, validateNarrative } from "../src/core/validation.js";
+import { structured } from "../src/agent/structured.js";
+import { saveJSON } from "../src/runtime/files.js";
+import { CliProvider } from "../src/agent/providers.js";
+import { renderReport } from "../src/export/html.js";
 
 const output = resolve("output/override-gap-curated");
 await mkdir(output, { recursive: true });

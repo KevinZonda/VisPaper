@@ -1,8 +1,36 @@
 # 实现边界与后续扩展
 
+## 模块分层
+
+项目使用 TypeScript；网页与共享阅读器使用 React，Vite 构建网页。Node.js 运行 CLI、本机 HTTP 服务和 Agent Loop，PDF 提取保留 Python / PyMuPDF。
+
+| 目录 | 职责 | 主要入口 |
+| --- | --- | --- |
+| `src/core/` | Report schema、证据与数值校验、共享协议和用量数据 | `index.ts` |
+| `src/ingest/` | 输入下载、PDF 提取、背景来源与图片打包 | `input.ts`、`source.ts` |
+| `src/agent/` | Provider、Pi 循环、结构化生成、审查与修正 | `generate.ts`、`index.ts` |
+| `src/application/` | 组合生成、预览与正式导出 | `explain.ts` |
+| `src/local/` | 本机桥接、工作区发现、书架、任务队列与服务 | `index.ts` |
+| `src/cli/` | 参数、配置上下文、命令分发与终端进度 | `main.ts`、`commands/` |
+| `src/reader/` | 共享 React 阅读器、公式、图表和交互适配 | `index.ts`、`components/` |
+| `src/web/` | 网页应用入口、导入、书架、连接与队列界面 | `main.ts`、`components/` |
+| `src/export/` | Node 端预渲染、独立 HTML 和已验证产物发布 | `index.ts` |
+| `src/runtime/` | 进程、原子 JSON 写入和安装包资源定位 | `process.ts`、`files.ts`、`paths.ts` |
+| `src/fixtures/` | 固定教学材料、组件示例和论文示例 | `demo.ts`、`components-demo.ts` |
+
+`core` 只依赖自身与 Zod，供浏览器和 Node 共用；`reader` 与 `web` 不导入 Node 模块。`agent` 依赖 `core`、`ingest`、`runtime`，通过 `generateReport()` 产出已验证的 Report，不加载 React、KaTeX、Vega 或 HTML 导出器。各层内部直接导入具体模块，`index.ts` 为调用方提供较小的公共入口。
+
+`application/explain.ts` 注入预览和发布适配器，保留 CLI 与网页原有的完整流程。未注入适配器时，`generateReport()` 只保存 `report.json` 与中间文件；不会生成便携 JSON 或 HTML，也不会向模型提供 `render_preview`。注入 `onAccepted(report, context)` 后，适配器负责保存所需产物；适配器失败会令本次运行失败，取消和运行预算仍然生效。
+
+`export/publish.ts` 在临时目录准备产物，检查运行状态后逐个替换正式文件；这不是跨多个文件的文件系统事务，消费者仍需结合 `run.json` 判断本次运行状态。
+
+`src/cli.ts`、`src/client.ts`、`src/viewer.ts` 保留稳定构建入口。构建先清理 `dist/`，再生成分层模块及 `scripts/compat-entries.json` 中的旧 JavaScript 入口，因此现有 `dist/pipeline.js`、`dist/render.js` 和 `dist/bridge.js` 调用可继续使用。新代码使用分层入口。
+
+`tests/architecture.test.ts` 检查运行时依赖方向、浏览器边界及生成引擎的依赖图；`tests/generation.test.ts` 覆盖独立生成、缓存、预览注入、导出失败与发布前取消。新增模块时同步维护边界检查。
+
 ## 连接配置与阶段绑定
 
-`config.ts` 把默认值、用户配置和项目配置合并为 version 1。`providers` 是命名连接表，每个连接指定 backend、command、可选 model 和 timeoutMs；`pipeline` 将 excerpts、analysis、narrative 和可选 review 绑定到连接名称。一个 backend 可以有多个命名连接，缓存身份包含名称、backend 和有效参数。
+`src/agent/config.ts` 把默认值、用户配置和项目配置合并为 version 1。`providers` 是命名连接表，每个连接指定 backend、command、可选 model 和 timeoutMs；`pipeline` 将 excerpts、analysis、narrative 和可选 review 绑定到连接名称。一个 backend 可以有多个命名连接，缓存身份包含名称、backend 和有效参数。
 
 旧的 `defaultProvider` 与 `stages.writer/reviewer` 在读取时转换成阶段绑定；同一文件的 `pipeline` 字段随后覆盖旧字段。`review: null` 显式关闭审查。CLI 的通用 provider 先覆盖三个生成阶段，单阶段参数再覆盖对应绑定。生成阶段的 model 覆盖不改变 reviewer 的模型；timeout 覆盖适用于所有调用。
 
@@ -26,15 +54,15 @@ Report
 可离线 HTML
 ```
 
-前端采用 Vite + React + TypeScript。`src/react/app-shell.tsx` 管理应用入口、导入状态及阅读器挂载边界；书架、队列、连接面板、知识抽屉、原文证据和方法讲解分别为独立 React 组件。桥接协议、Report 数据和引文校验与 UI 层分开，连接状态通过 SSR 安全的外部 store 驱动组件；token 数独立于进度和日志显示。
+前端采用 Vite + React + TypeScript。`src/web/components/app-shell.tsx` 管理应用入口、导入状态及阅读器挂载边界；书架、队列、连接面板、知识抽屉、原文证据和方法讲解分别为独立 React 组件。桥接协议、Report 数据和引文校验与 UI 层分开，连接状态通过 SSR 安全的外部 store 驱动组件；token 数独立于进度和日志显示。
 
-`src/react/report.tsx` 是网页与离线 HTML 共用的报告组件，`src/react/visual.tsx` 渲染图表容器、表格、公式、流程和示意图。`src/report-html.ts` 只供 Node 侧预渲染及安全 JSON 输出，浏览器直接挂载组件，不引入服务端渲染器。`src/react/reader-root.tsx` 同步提交报告后，才在 React 生命周期之外挂载独立抽屉和图表适配器，清理时先销毁适配器再卸载父根。
+`src/reader/components/report.tsx` 是网页与离线 HTML 共用的报告组件，`src/reader/components/visual.tsx` 渲染图表容器、表格、公式、流程和示意图。`src/export/report-html.ts` 只供 Node 侧预渲染及安全 JSON 输出，浏览器直接挂载组件，不引入服务端渲染器。`src/reader/components/reader-root.tsx` 同步提交报告后，才在 React 生命周期之外挂载独立抽屉和图表适配器，清理时先销毁适配器再卸载父根。
 
-`src/reader.ts` 保留 Vega、自建 SVG、旧流程和阅读进度的隔离适配。Vega 在独立容器绘制，仅提交最新完成的结果；切换报告会移除监听、观察器和待完成的 View。知识卡与证据弹窗各自拥有空 dialog 内部的 React 根，方法步骤由 React 状态处理，旧 HTML 的方法适配器仍可使用。论文原文只按文本显示，叙述中的数学继续经过受信任的转义与 KaTeX 格式化。
+`src/reader/runtime.ts` 保留 Vega、自建 SVG、旧流程和阅读进度的隔离适配。Vega 在独立容器绘制，仅提交最新完成的结果；切换报告会移除监听、观察器和待完成的 View。知识卡与证据弹窗各自拥有空 dialog 内部的 React 根，方法步骤由 React 状态处理，旧 HTML 的方法适配器仍可使用。论文原文只按文本显示，叙述中的数学继续经过受信任的转义与 KaTeX 格式化。
 
-`src/render.ts` 在 `#offline-reader-root` 中预渲染报告，再内嵌独立 IIFE、便携数据、样式与页面图片。`src/client.ts` 验证报告后挂载相同 React 组件，无需 Vite 开发服务器或线上资源；旧文件没有专属挂载容器时仍使用兼容适配。Vite 只负责网页开发与生产构建，输出继续为 CLI 预期的 `index.html`、`viewer.js`、`styles.css` 和 `demo.json`。开发服务器按需缓存虚构教学示例，不读取用户论文或调用模型。
+`src/export/html.ts` 在 `#offline-reader-root` 中预渲染报告，再内嵌独立 IIFE、便携数据、样式与页面图片。`src/client.ts` 验证报告后挂载相同 React 组件，无需 Vite 开发服务器或线上资源；旧文件没有专属挂载容器时仍使用兼容适配。Vite 只负责网页开发与生产构建，输出继续为 CLI 预期的 `index.html`、`viewer.js`、`styles.css` 和 `demo.json`。开发服务器按需缓存虚构教学示例，不读取用户论文或调用模型。
 
-`src/report.ts` 在导入和导出边界校验完整的 v1/v2 Report，再复用生成阶段的证据与叙事检查。Viewer 只接受图片已内嵌的便携报告，图片类型限 JPEG、PNG 和 WebP；CLI 从报告目录读取图片，并检查真实路径，拒绝越界文件和符号链接。模型输出与导入 JSON 均不能提供执行代码。
+`src/core/report.ts` 在导入和导出边界校验完整的 v1/v2 Report，再复用生成阶段的证据与叙事检查。Viewer 只接受图片已内嵌的便携报告，图片类型限 JPEG、PNG 和 WebP；CLI 从报告目录读取图片，并检查真实路径，拒绝越界文件和符号链接。模型输出与导入 JSON 均不能提供执行代码。
 
 `npm run build:viewer` 生成 `dist/viewer/`，只需要 Node 与开发依赖。阅读器、样式和可视化库打包到静态文件中，不依赖模型 CLI、Python、后端或 CDN。内置教学示例由本地固定数据生成；用户选择的报告通过 File API 读取，未连接 Agent 时只保留在内存，连接后保存到本地书架，不写入持久化浏览器存储。发布时只需上传该目录，`.github/workflows/viewer-pages.yml` 提供 GitHub Pages 工作流。
 
@@ -68,9 +96,9 @@ Pi 根据模型 contextWindow 计算原文字节预算，预留提示、工具�
 
 ## 强制 SKILL 装载
 
-`skills/required.json` 定义必须装载的本地文件与语言条件，`skills/POLICY.md` 规定它们在论文讲解中的适用范围。`src/skills.ts` 负责读取和校验清单、选择语言、读取完整内容；缺失或无效文件直接报错。`AGENTS.md` 同时要求项目开发助手读取相同清单。
+`skills/required.json` 定义必须装载的本地文件与语言条件，`skills/POLICY.md` 规定它们在论文讲解中的适用范围。`src/agent/skills.ts` 负责读取和校验清单、选择语言、读取完整内容；缺失或无效文件直接报错。`AGENTS.md` 同时要求项目开发助手读取相同清单。
 
-`explainPaper()` 在提取论文前预检适用 SKILL；`structured()` 在读取缓存前再次装载，将全文与适用规则加入 prompt。因此分块摘录、分析、writer、reviewer 和一次修复请求均携带规则，三个 CLI 的行为一致。SKILL 内容随完整 prompt 参与缓存键计算，旧规则下生成的缓存不会误用。
+`generateReport()` 在提取论文前预检适用 SKILL；`structured()` 在读取缓存前再次装载，将全文与适用规则加入 prompt。因此分块摘录、分析、writer、reviewer 和一次修复请求均携带规则，三个 CLI 的行为一致。SKILL 内容随完整 prompt 参与缓存键计算，旧规则下生成的缓存不会误用。
 
 上游文件和许可证按提交版本保存在项目中。运行时不联网更新，也不依赖各 CLI 是否发现用户全局 SKILL。反防御性写作的优势叙事服从证据、比较条件、局限说明和审查职责；模型仍须返回受约束的 JSON，原文引语保持不变。
 
@@ -84,13 +112,13 @@ ACP 可以统一外部 agent 会话，但仍需处理能力差异、认证和权
 
 ## 当前可视化约束
 
-新生成的 Report 为 version 2，`source.version` 和连接配置版本仍为1。叙事继续固定为六节；每节通过 `blocks` 交错组织带 claimIds 的 `paragraph` 和多个可视化块，最多12块，至少包含一个文字块。v1 的 `paragraphs + visual` 通过 `src/content.ts` 适配到共享渲染器，导入与导出保留原版本和原字段。模型生成使用 v2 narrative schema，旧快照和人工整理脚本显式使用 legacy schema。
+新生成的 Report 为 version 2，`source.version` 和连接配置版本仍为1。叙事继续固定为六节；每节通过 `blocks` 交错组织带 claimIds 的 `paragraph` 和多个可视化块，最多12块，至少包含一个文字块。v1 的 `paragraphs + visual` 通过 `src/core/content.ts` 适配到共享渲染器，导入与导出保留原版本和原字段。模型生成使用 v2 narrative schema，旧快照和人工整理脚本显式使用 legacy schema。
 
 组件包括原有 flow、comparison、柱状 chart、equation、source，以及 table、plot 和 diagram。table 声明行标题、列ID、单位与全表比较条件，每行必须恰好覆盖各列；每个单元格带出处，数值和文本中的数字均需出现在所引原文中。plot 采用 line 或 scatter，提供逐点的 x、y、series、evidenceId、轴单位和比较条件；两坐标必须同时出现在该条引文中，每条折线至少有两个不同 x 值。表格、图表均不计算缺失数据、聚合运行或拟合曲线。
 
-`src/charts.ts` 从受约束数据创建固定 Vega-Lite 规格。折线按系列内 x 值排序，使用直线连接观测，散点直接展示给定坐标；两者均提供逐点数据表和出处。坐标同处一条引文只证明数值出现，不能证明它们在语义上属于同一观测；可选 reviewer 会检查配对与条件，真实论文仍需核对。示意图与报告数据有独立的页面标识。
+`src/reader/charts.ts` 从受约束数据创建固定 Vega-Lite 规格。折线按系列内 x 值排序，使用直线连接观测，散点直接展示给定坐标；两者均提供逐点数据表和出处。坐标同处一条引文只证明数值出现，不能证明它们在语义上属于同一观测；可选 reviewer 会检查配对与条件，真实论文仍需核对。示意图与报告数据有独立的页面标识。
 
-`src/diagram.ts` 负责节点连线图的确定性分层布局；宽度不足时转为纵向排列，较宽分支仍可在图内滚动。反馈环不会丢弃节点。图的节点与边均需提供列入组件证据集合的出处，节点可选择查看解释和引文，边关系有可展开的文本列表。模型不提供坐标、SVG 或执行代码。每个图形按节与内容块生成独立实例标识，切换报告时清理 Vega View、事件与观察器。
+`src/reader/diagram.ts` 负责节点连线图的确定性分层布局；宽度不足时转为纵向排列，较宽分支仍可在图内滚动。反馈环不会丢弃节点。图的节点与边均需提供列入组件证据集合的出处，节点可选择查看解释和引文，边关系有可展开的文本列表。模型不提供坐标、SVG 或执行代码。每个图形按节与内容块生成独立实例标识，切换报告时清理 Vega View、事件与观察器。
 
 复杂误差区间、自由布局和数值模拟仍需专门的 schema、源数据约束与渲染组件。内置组件示例 `demo --components` 的额外坐标来自 `tests/fixtures/blocks-paper.md` 中明确标注的虚构材料，不用于扩大真实论文的结论。
 

@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, writeFile, readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { startBridge } from "../dist/bridge.js";
-import { normalizeConfig } from "../dist/config.js";
-import { createComponentsDemo } from "../dist/components-demo.js";
-import { LocalLibrary } from "../dist/library.js";
+import { startBridge } from "../dist/local/bridge.js";
+import { normalizeConfig } from "../dist/agent/config.js";
+import { createComponentsDemo } from "../dist/fixtures/components-demo.js";
+import { LocalLibrary } from "../dist/local/library.js";
 
 const output = resolve(process.argv[2] ?? "output/qa-workspace");
 await mkdir(output, { recursive: true });

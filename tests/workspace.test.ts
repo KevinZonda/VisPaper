@@ -4,13 +4,13 @@ import { mkdtemp, mkdir, readFile, writeFile, rm, symlink } from "node:fs/promis
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { setTimeout } from "node:timers/promises";
-import { startBridge, type BridgeOptions } from "../src/bridge.js";
-import { normalizeConfig } from "../src/config.js";
-import { createDemo } from "../src/demo.js";
-import { LocalLibrary } from "../src/library.js";
-import { ProviderLimiter } from "../src/provider-limiter.js";
-import type { BridgeJob, BridgeSession } from "../src/bridge-protocol.js";
-import type { AIProvider } from "../src/providers.js";
+import { startBridge, type BridgeOptions } from "../src/local/bridge.js";
+import { normalizeConfig } from "../src/agent/config.js";
+import { createDemo } from "../src/fixtures/demo.js";
+import { LocalLibrary } from "../src/local/library.js";
+import { ProviderLimiter } from "../src/agent/provider-limiter.js";
+import type { BridgeJob, BridgeSession } from "../src/core/bridge-protocol.js";
+import type { AIProvider } from "../src/agent/providers.js";
 
 const origin = "https://papervis.kevinzonda.com";
 async function fixture(run: (context: { root: string; report: any; start: (options?: Partial<BridgeOptions>) => ReturnType<typeof startBridge> }) => Promise<void>) {

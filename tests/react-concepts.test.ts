@@ -5,12 +5,12 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { createDemo } from "../src/demo.js";
-import { toBlockNarrative } from "../src/content.js";
-import type { ReportV2 } from "../src/schema.js";
-import type { Concept } from "../src/background-schema.js";
-import { PiUsageMeter } from "../src/usage.js";
-import { ConceptCard, ConceptDialogHost, ConceptDialogMarkup, PrerequisiteCard, Prerequisites } from "../src/react/concepts.js";
+import { createDemo } from "../src/fixtures/demo.js";
+import { toBlockNarrative } from "../src/core/content.js";
+import type { ReportV2 } from "../src/core/schema.js";
+import type { Concept } from "../src/core/background-schema.js";
+import { PiUsageMeter } from "../src/core/usage.js";
+import { ConceptCard, ConceptDialogHost, ConceptDialogMarkup, PrerequisiteCard, Prerequisites } from "../src/reader/components/concepts.js";
 
 async function fixture(run: (report: ReportV2, concept: Concept) => void) {
   const root = await mkdtemp(join(tmpdir(), "vispaper-react-concepts-"));

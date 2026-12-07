@@ -4,15 +4,15 @@ import { mkdtemp, writeFile, chmod, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
-import { codexSchema, CliProvider } from "../src/providers.js";
-import { decodeStructuredOutput } from "../src/structured-output.js";
-import { analysisGenerationSchema, narrativeSchema, jsonSchema } from "../src/schema.js";
-import { conceptDraftSchema, conceptPlanSchema } from "../src/background-schema.js";
-import { revisionSchema } from "../src/revision.js";
-import { reviewSchema } from "../src/review.js";
-import { createDemo } from "../src/demo.js";
-import { toBlockNarrative } from "../src/content.js";
-import { validateAnalysis, validateNarrative } from "../src/validation.js";
+import { codexSchema, CliProvider } from "../src/agent/providers.js";
+import { decodeStructuredOutput } from "../src/agent/structured-output.js";
+import { analysisGenerationSchema, narrativeSchema, jsonSchema } from "../src/core/schema.js";
+import { conceptDraftSchema, conceptPlanSchema } from "../src/core/background-schema.js";
+import { revisionSchema } from "../src/core/revision.js";
+import { reviewSchema } from "../src/agent/review.js";
+import { createDemo } from "../src/fixtures/demo.js";
+import { toBlockNarrative } from "../src/core/content.js";
+import { validateAnalysis, validateNarrative } from "../src/core/validation.js";
 
 function assertStrict(value: any): void {
   if (!value || typeof value !== "object") return;

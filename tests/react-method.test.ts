@@ -5,12 +5,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { createComponentsDemo } from "../src/components-demo.js";
-import { MethodWalkthroughView } from "../src/react/method.js";
-import { methodStepId } from "../src/method-ids.js";
-import { mountMethod } from "../src/method-reader.js";
-import type { ReportV2 } from "../src/schema.js";
-import type { MethodWalkthrough } from "../src/method-schema.js";
+import { createComponentsDemo } from "../src/fixtures/components-demo.js";
+import { MethodWalkthroughView } from "../src/reader/components/method.js";
+import { methodStepId } from "../src/reader/method-ids.js";
+import { mountMethod } from "../src/reader/method-reader.js";
+import type { ReportV2 } from "../src/core/schema.js";
+import type { MethodWalkthrough } from "../src/core/method-schema.js";
 
 let directory: string, report: ReportV2, guide: MethodWalkthrough;
 before(async () => {

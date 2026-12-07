@@ -4,9 +4,9 @@ import { mkdtemp, readFile, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { z } from "zod";
-import { loadRequiredSkills } from "../src/skills.js";
-import { structured } from "../src/pipeline.js";
-import type { AIProvider } from "../src/providers.js";
+import { loadRequiredSkills } from "../src/agent/skills.js";
+import { structured } from "../src/agent/structured.js";
+import type { AIProvider } from "../src/agent/providers.js";
 
 test("required skills include complete local content and select the output language", async () => {
   for (const language of ["zh", "en"] as const) {

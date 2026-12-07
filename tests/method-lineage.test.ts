@@ -3,12 +3,12 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createComponentsDemo } from "../src/components-demo.js";
-import { parseReport } from "../src/report.js";
-import { renderReportBody } from "../src/report-html.js";
-import { lineageDistances, domainMembers, layoutLineage } from "../src/lineage-layout.js";
-import type { ReportV2 } from "../src/schema.js";
-import { overviewSourceContext } from "../src/overview.js";
+import { createComponentsDemo } from "../src/fixtures/components-demo.js";
+import { parseReport } from "../src/core/report.js";
+import { renderReportBody } from "../src/export/report-html.js";
+import { lineageDistances, domainMembers, layoutLineage } from "../src/reader/lineage-layout.js";
+import type { ReportV2 } from "../src/core/schema.js";
+import { overviewSourceContext } from "../src/core/overview.js";
 
 async function fixture(run: (report: ReportV2) => void | Promise<void>) {
   const root = await mkdtemp(join(tmpdir(), "vispaper-guide-"));

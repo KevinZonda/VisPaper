@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { join, resolve } from "node:path";
-import { startBridge } from "../dist/bridge.js";
-import { normalizeConfig } from "../dist/config.js";
-import { createComponentsDemo } from "../dist/components-demo.js";
-import { renderReport } from "../dist/render.js";
+import { startBridge } from "../dist/local/bridge.js";
+import { normalizeConfig } from "../dist/agent/config.js";
+import { createComponentsDemo } from "../dist/fixtures/components-demo.js";
+import { renderReport } from "../dist/export/html.js";
 
 // Local synthetic sources and a fixture executor exercise the complete browser flow without model calls.
 const output = resolve(process.argv[2] ?? "output/qa-background");

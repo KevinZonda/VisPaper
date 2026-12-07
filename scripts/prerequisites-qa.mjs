@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { startBridge } from "../dist/bridge.js";
-import { normalizeConfig } from "../dist/config.js";
-import { createComponentsDemo } from "../dist/components-demo.js";
-import { PiUsageMeter } from "../dist/usage.js";
+import { startBridge } from "../dist/local/bridge.js";
+import { normalizeConfig } from "../dist/agent/config.js";
+import { createComponentsDemo } from "../dist/fixtures/components-demo.js";
+import { PiUsageMeter } from "../dist/core/usage.js";
 
 const output = resolve("output/qa-prerequisites");
 await mkdir(output, { recursive: true });

@@ -5,11 +5,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout } from "node:timers/promises";
 import { request as httpRequest } from "node:http";
-import { startBridge, type BridgeOptions } from "../src/bridge.js";
-import { normalizeConfig } from "../src/config.js";
-import { createDemo } from "../src/demo.js";
-import { connectionUrl, parseConnection, validateEndpoint, type BridgeJob } from "../src/bridge-protocol.js";
-import { toBlockNarrative } from "../src/content.js";
+import { startBridge, type BridgeOptions } from "../src/local/bridge.js";
+import { normalizeConfig } from "../src/agent/config.js";
+import { createDemo } from "../src/fixtures/demo.js";
+import { connectionUrl, parseConnection, validateEndpoint, type BridgeJob } from "../src/core/bridge-protocol.js";
+import { toBlockNarrative } from "../src/core/content.js";
 
 const origin = "https://papervis.kevinzonda.com";
 async function fixture(run: (context: {

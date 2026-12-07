@@ -11,5 +11,5 @@ await build({
   jsx: "automatic",
   define: { "process.env.NODE_ENV": '"production"' },
 });
-await copyFile("src/styles.css", "dist/styles.css");
+await copyFile("src/reader/styles.css", "dist/styles.css");
 await chmod("dist/cli.js", 0o755);

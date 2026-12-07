@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { resolve, join } from "node:path";
-import { startBridge } from "../dist/bridge.js";
-import { normalizeConfig } from "../dist/config.js";
+import { startBridge } from "../dist/local/bridge.js";
+import { normalizeConfig } from "../dist/agent/config.js";
 
 const output = resolve(process.argv[2] ?? "output/qa-guide"); await mkdir(output, { recursive: true });
 const state = await mkdtemp(join(output, "state-"));

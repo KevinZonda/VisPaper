@@ -88,6 +88,9 @@ try {
     await run("npm", ["pack", "--json", "--pack-destination", temp], root),
   );
   const paths = new Set(packed.files.map((file) => file.path));
+  const compatibilityEntries = JSON.parse(await readFile(join(root, "scripts/compat-entries.json"), "utf8"));
+  for (const path of Object.keys(compatibilityEntries))
+    assert.ok(paths.has(`dist/${path}`), `Package preserves dist/${path}`);
   for (const path of [
     "dist/cli.js",
     "dist/client.bundle.js",
@@ -96,6 +99,12 @@ try {
     "dist/viewer/viewer.js",
     "dist/viewer/demo.json",
     "dist/pi-provider.js",
+    "dist/agent/index.js",
+    "dist/application/index.js",
+    "dist/core/index.js",
+    "dist/export/index.js",
+    "dist/local/index.js",
+    "dist/reader/index.js",
     "vispaper.pi.example.json",
     "vispaper.deepseek.example.json",
     "tests/fixtures/blocks-paper.md",

@@ -2,9 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { WorkspaceView, sortWorkspaceJobs, type WorkspaceActions, type WorkspaceState } from "../src/react/workspace.js";
-import type { BridgeJob, BridgeSession, LibraryEntry } from "../src/bridge-protocol.js";
-import { PiUsageMeter } from "../src/usage.js";
+import { WorkspaceView, sortWorkspaceJobs, type WorkspaceActions, type WorkspaceState } from "../src/web/components/workspace.js";
+import type { BridgeJob, BridgeSession, LibraryEntry } from "../src/core/bridge-protocol.js";
+import { PiUsageMeter } from "../src/core/usage.js";
 
 const actions: WorkspaceActions = {
   show() {}, close() {}, search() {}, openBook() {}, complete() {}, task() {}, pause() {}, concurrency() {},

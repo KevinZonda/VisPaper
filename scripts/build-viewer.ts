@@ -3,7 +3,7 @@ import { Console } from "node:console";
 import { mkdir, mkdtemp, copyFile, readFile, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { createComponentsDemo } from "../src/components-demo.js";
+import { createComponentsDemo } from "../src/fixtures/components-demo.js";
 
 const output = resolve("dist/viewer");
 await mkdir(output, { recursive: true });
@@ -15,7 +15,7 @@ const nested = join(output, "viewer", "index.html");
 let html = (await readFile(nested, "utf8")).replace(/(\b(?:src|href)=["'])\.\.\//g, "$1./");
 if (/<div\s+id=["']app-root["']\s*>\s*<\/div>/.test(html)) {
   const [{ createElement }, { renderToString }, { AppShell }] = await Promise.all([
-    import("react"), import("react-dom/server"), import("../src/react/app-shell.js"),
+    import("react"), import("react-dom/server"), import("../src/web/components/app-shell.js"),
   ]);
   html = html.replace(/(<div\s+id=["']app-root["']\s*>)\s*(<\/div>)/, () => `<div id="app-root">${renderToString(createElement(AppShell))}</div>`);
 }

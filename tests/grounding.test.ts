@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { groundSourceQuote, groundQuotes } from "../src/grounding.js";
-import { normalize } from "../src/validation.js";
+import { groundSourceQuote, groundQuotes } from "../src/core/grounding.js";
+import { normalize } from "../src/core/validation.js";
 
 test("restores PDF typography instead of editing the source quotation", () => {
   const source = "The model’s answer depends on its “prior”.";

@@ -5,9 +5,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { createDemo } from "../src/demo.js";
-import { EvidenceContent, EvidenceDialogHost, EvidenceDialogMarkup, selectEvidence } from "../src/react/evidence.js";
-import type { Report } from "../src/schema.js";
+import { createDemo } from "../src/fixtures/demo.js";
+import { EvidenceContent, EvidenceDialogHost, EvidenceDialogMarkup, selectEvidence } from "../src/reader/components/evidence.js";
+import type { Report } from "../src/core/schema.js";
 
 let directory: string, report: Report;
 before(async () => { directory = await mkdtemp(join(tmpdir(), "vispaper-react-evidence-")); report = await createDemo(directory, "json"); });

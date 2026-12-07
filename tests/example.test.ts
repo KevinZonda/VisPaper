@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createPaperExample } from "../src/example.js";
+import { createPaperExample } from "../src/fixtures/example.js";
 
 test("default example reproduces the real v3 paper, correct C-Deep column, attribution and offline HTML", async () => {
   const output = await mkdtemp(join(tmpdir(), "vispaper-real-example-"));

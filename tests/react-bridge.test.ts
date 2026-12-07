@@ -2,9 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { BridgePanel } from "../src/react/bridge-panel.js";
-import { createBridgeStore } from "../src/react/bridge-state.js";
-import { PiUsageMeter } from "../src/usage.js";
+import { BridgePanel } from "../src/web/components/bridge-panel.js";
+import { createBridgeStore } from "../src/web/components/bridge-state.js";
+import { PiUsageMeter } from "../src/core/usage.js";
 
 test("bridge panel server markup contains the pairing and generation controls without a browser", () => {
   const html = renderToStaticMarkup(createElement(BridgePanel, { store: createBridgeStore() }));

@@ -4,8 +4,8 @@ import { createServer } from "node:http";
 import { mkdtemp, readFile, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { createDemo } from "../src/demo.js";
-import { runProcess } from "../src/process.js";
+import { createDemo } from "../src/fixtures/demo.js";
+import { runProcess } from "../src/runtime/process.js";
 
 test("CLI Pi statistics stay on stderr and persist in run.json without contaminating JSON output", async () => {
   const root = await mkdtemp(join(tmpdir(), "vispaper-usage-cli-"));
