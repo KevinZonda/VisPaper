@@ -22,6 +22,7 @@ import { renderReport, type OutputFormat } from "./render.js";
 import { loadRequiredSkills } from "./skills.js";
 import { groundQuotes, groundSourceQuote } from "./grounding.js";
 import { AgentRun, type AgentLimits } from "./agent-run.js";
+import { formatPiUsage, type PiUsageSummary } from "./usage.js";
 import { paperTools, backgroundTools } from "./paper-tools.js";
 import { applyRevision, revisionSchema } from "./revision.js";
 import { parseReport } from "./report.js";
@@ -44,6 +45,7 @@ export interface PipelineOptions {
   force?: boolean;
   signal?: AbortSignal;
   log?: (message: string) => void;
+  onUsage?: (usage: PiUsageSummary) => void;
   agent?: Partial<AgentLimits>;
   resumeCandidate?: Report;
   referenceLoader?: typeof loadBackgroundSource;
@@ -204,7 +206,8 @@ export async function explainPaper(options: PipelineOptions): Promise<Report> {
   await mkdir(options.output, { recursive: true });
   const log = options.log ?? (() => {});
   const started = new Date().toISOString();
-  const run = new AgentRun(options.output, options.agent, options.signal);
+  const run = new AgentRun(options.output, options.agent, options.signal,
+    options.onUsage ?? (usage => log(formatPiUsage(usage))));
   const resumed = options.resumeCandidate ? parseReport(options.resumeCandidate, false, true) : undefined;
   if (resumed && !options.reviewer) throw new Error("Rechecking a candidate requires a reviewer");
   if (resumed) await archiveReviewHistory(options.output, run.id);

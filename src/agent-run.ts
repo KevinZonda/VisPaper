@@ -1,6 +1,7 @@
 import { appendFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
+import { PiUsageMeter, type PiTokenUsage, type PiUsageSummary } from "./usage.js";
 
 export interface AgentLimits {
   mode: "auto" | "staged" | "loop";
@@ -25,7 +26,9 @@ export class AgentRun {
   private started = Date.now();
   private pending: Promise<void> = Promise.resolve();
   private sequence = 0;
-  constructor(private output: string, limits: Partial<AgentLimits> = {}, signal?: AbortSignal) {
+  private piUsage = new PiUsageMeter();
+  constructor(private output: string, limits: Partial<AgentLimits> = {}, signal?: AbortSignal,
+    private onUsage?: (usage: PiUsageSummary) => void) {
     this.limits = { ...defaultAgentLimits, ...limits };
     for (const key of ["maxSteps", "maxTokens", "maxDurationMs", "maxRevisions"] as const) {
       if (!Number.isSafeInteger(this.limits[key]) || this.limits[key] < (key === "maxRevisions" ? 0 : 1))
@@ -44,13 +47,15 @@ export class AgentRun {
     this.steps++;
     await this.event({ type: "model_request", stage, provider, step: this.steps });
   }
-  async usage(stage: string, tokens?: number): Promise<void> {
+  async usage(stage: string, tokens?: number, detail?: PiTokenUsage): Promise<void> {
+    if (tokens !== undefined && (!Number.isFinite(tokens) || tokens < 0)) throw new Error("Invalid model token usage");
+    if (detail) this.piUsage.add(detail);
     if (tokens === undefined) this.unmeteredCalls++;
     else {
-      if (!Number.isFinite(tokens) || tokens < 0) throw new Error("Invalid model token usage");
       this.tokens += tokens;
     }
-    await this.event({ type: "model_usage", stage, tokens: tokens ?? null });
+    if (detail) this.onUsage?.(this.piUsage.snapshot());
+    await this.event({ type: "model_usage", stage, tokens: tokens ?? null, ...(detail ? { usage: detail, piUsage: this.piUsage.snapshot() } : {}) });
     this.assertAvailable();
   }
   async tool(stage: string, name: string): Promise<void> {
@@ -60,6 +65,7 @@ export class AgentRun {
   }
   get remainingTokens(): number { return Math.max(0, this.limits.maxTokens - this.tokens); }
   snapshot() { return { runId: this.id, steps: this.steps, tokens: this.tokens, toolCalls: this.toolCalls, unmeteredCalls: this.unmeteredCalls,
+    ...(this.piUsage.snapshot().requests ? { piUsage: this.piUsage.snapshot() } : {}),
     elapsedMs: Date.now() - this.started, limits: this.limits }; }
   event(event: RuntimeEvent): Promise<void> {
     const line = JSON.stringify({ ...event, runId: this.id, sequence: ++this.sequence, at: new Date().toISOString() }) + "\n";

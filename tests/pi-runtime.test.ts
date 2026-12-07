@@ -14,8 +14,9 @@ import { toBlockNarrative } from "../src/content.js";
 import { applyRevision } from "../src/revision.js";
 import { parseReport } from "../src/report.js";
 import type { ReportV1 } from "../src/schema.js";
+import type { PiUsageSummary } from "../src/usage.js";
 
-type Reply = { tool: string; args: unknown } | { text: string; finish?: string };
+type Reply = ({ tool: string; args: unknown } | { text: string; finish?: string }) & { usage?: Record<string, unknown> | null };
 async function fixture(run: (context: { root: string; report: ReportV1; mock: (reply: (body: any, index: number) => Reply | Promise<Reply>) => Promise<{ provider: PiProvider; calls: any[]; profile: PiProfile }> }) => Promise<void>) {
   const root = await mkdtemp(join(tmpdir(), "vispaper-pi-"));
   const servers: ReturnType<typeof createServer>[] = [];
@@ -50,10 +51,43 @@ function send(response: ServerResponse, reply: Reply) {
   })}\n\n`);
   if ("tool" in reply) chunk({ role: "assistant", tool_calls: [{ index: 0, id: `call-${Math.random().toString(16).slice(2)}`, type: "function", function: { name: reply.tool, arguments: JSON.stringify(reply.args) } }] }, null);
   else chunk({ role: "assistant", content: reply.text }, null);
-  chunk({}, "tool" in reply ? "tool_calls" : reply.finish ?? "stop", { prompt_tokens: 20, completion_tokens: 10, total_tokens: 30 });
+  chunk({}, "tool" in reply ? "tool_calls" : reply.finish ?? "stop", reply.usage === null ? undefined : reply.usage ?? { prompt_tokens: 20, completion_tokens: 10, total_tokens: 30 });
   response.end("data: [DONE]\n\n");
 }
 const smallSchema = { type: "object", properties: { ok: { type: "boolean" } }, required: ["ok"], additionalProperties: false };
+
+test("Pi records actual input/output and cache usage across tool turns without counting reasoning twice", async () => fixture(async ({ root, mock }) => {
+  const records = [
+    { prompt_tokens: 100, completion_tokens: 10, prompt_tokens_details: { cached_tokens: 80, cache_write_tokens: 10 } },
+    { prompt_tokens: 300, completion_tokens: 20, prompt_cache_hit_tokens: 90, completion_tokens_details: { reasoning_tokens: 6 } },
+    { prompt_tokens: 100, completion_tokens: 5 },
+  ];
+  const { provider } = await mock((_body, index) => ({ tool: "submit_result", args: { ok: index === 2 }, usage: records[index] }));
+  const output = join(root, "usage"); await mkdir(output);
+  const updates: PiUsageSummary[] = [];
+  const run = new AgentRun(output, { maxTokens: 1000 }, undefined, value => updates.push(value)); await run.init();
+  await provider.complete({ prompt: "Submit true", schema: smallSchema, run, stage: "usage-test",
+    acceptCandidate: value => ({ value, errors: (value as { ok: boolean }).ok ? [] : ["Must be true"] }) });
+  assert.equal(updates.length, 3);
+  const summary = run.snapshot().piUsage!;
+  assert.equal(summary.inputTokens, 500); assert.equal(summary.outputTokens, 35);
+  assert.equal(summary.cacheReadTokens, 170); assert.equal(summary.cacheWriteTokens, 10);
+  assert.equal(summary.cacheReadPercentage, 42.5); assert.equal(summary.cacheReportedRequests, 2);
+  assert.equal(run.snapshot().tokens, 535);
+  const events = (await readFile(join(output, "agent-events.jsonl"), "utf8")).trim().split("\n").map(line => JSON.parse(line));
+  assert.deepEqual(events.filter(event => event.type === "model_usage").map(event => event.usage.cacheReadReported), [true, true, false]);
+  assert.equal(events.filter(event => event.type === "model_usage").at(-1).piUsage.inputTokens, 500);
+}));
+
+test("Pi does not invent usage when the provider omits its counters", async () => fixture(async ({ root, mock }) => {
+  const { provider } = await mock(() => ({ tool: "submit_result", args: { ok: true }, usage: null }));
+  const output = join(root, "missing-usage"); await mkdir(output);
+  const run = new AgentRun(output); await run.init();
+  await provider.complete({ prompt: "Submit true", schema: smallSchema, run });
+  assert.equal(run.snapshot().piUsage!.reportedRequests, 0);
+  assert.equal(run.snapshot().piUsage!.cacheReadPercentage, null);
+  assert.equal(run.snapshot().unmeteredCalls, 1);
+}));
 
 test("Pi profiles merge independently from CLI profiles and keep secrets out of config", () => {
   const config = normalizeConfig([

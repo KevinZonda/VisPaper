@@ -210,6 +210,10 @@ vispaper review output/my-paper/report.json --out output/rechecked --open
 
 token 按 provider 返回的用量累计，达到阈值后停止接受结果；最后一次请求的输入用量可能让总数越过阈值。每次输出另受连接的 `maxOutputTokens` 限制。CLI 未提供的 token 记入 `unmeteredCalls`，无法用 token 预算精确限制。总时限由 `maxDurationMs` 控制。
 
+Pi 运行会在终端底部更新一行用量，例如 `Pi | in 42.1k | out 3.8k | cache read 76.4% | calls 8`。统计使用现有模型请求返回的用量，每次请求结束后刷新。`in` 包含普通输入、缓存读取和缓存写入；`out` 沿用 SDK 的输出计数，其中已包含 reasoning token，不重复相加。`cache read` 按缓存读取 token / 总输入 token 加权计算，和应用的阶段文件缓存是两套统计。
+
+缓存字段未返回时显示 `--`，明确返回零时显示 `0.0%`；只有部分请求提供缓存明细时，比例按这些请求计算，并标出覆盖次数，如 `80.0% (2/3)`。用量缺失时只统计已报告部分，用 `>=` 标明下界。TTY 中单行更新，重定向时逐行写 stderr；`--json` 的 stdout 保持为结果 JSON。`run.json` 的 `agent.piUsage` 保存累计明细，`agent-events.jsonl` 的 `model_usage` 保存各次明细，失败或取消时仍保留已返回的用量。
+
 `run.json` 记录操作、读者、预算、状态和修正次数；`agent-events.jsonl` 按 runId 追加模型、工具和修正事件。`review.json` 保留模型原始判断，`review.gate.json` 保存应用门槛和 modelSeverity；建议进入最终报告的 warnings，调整过级别时保留原标记说明。`.loop/` 保存各轮候选、审查与补丁；`.reviews/<runId>/` 保存本轮原始审查与门槛，原地复审前还会备份旧审查、运行状态和循环记录；`.previews/` 保存请求过的草稿 HTML。报告格式与 Viewer 继续沿用。
 
 本地兼容 API 的连接可以写成：

@@ -22,6 +22,7 @@ import { runProcess } from "./process.js";
 import { parseReport } from "./report.js";
 import { startBridge } from "./bridge.js";
 import { loadReviewCandidate } from "./recheck.js";
+import { TerminalProgress } from "./progress.js";
 
 const version = (
   JSON.parse(
@@ -75,6 +76,7 @@ explain options:
 输入支持本地 PDF、Markdown、TXT，以及 PDF URL / arXiv 摘要链接。
 doctor --smoke 会实际调用 AI；普通 doctor 只检查本机安装。
 Pi 嵌入式循环：--config vispaper.pi.example.json；模型凭证通过 apiKeyEnv 或 apiKeyFile 指定。
+Pi 用量在 stderr 显示输入、输出与缓存读取比例，按每次模型请求结束刷新。
 agent.mode=auto 时，选用 Pi 连接会启用审查修正循环；CLI 连接保留阶段模式。
 扫描 PDF 需先做 OCR。
 HTML 内嵌脚本和页面图像，可离线打开。Ctrl+C 取消当前模型进程。
@@ -369,8 +371,9 @@ async function main(): Promise<void> {
   const abort = (): void => controller.abort();
   process.once("SIGINT", abort);
   process.once("SIGTERM", abort);
+  const progress = new TerminalProgress();
   const log = (message: string): void => {
-    console.error(`[${new Date().toLocaleTimeString()}] ${message}`);
+    progress.log(`[${new Date().toLocaleTimeString()}] ${message}`);
   };
   const heartbeat = setInterval(
     () => log("Working… Ctrl+C to cancel; completed stages are cached."),
@@ -397,12 +400,15 @@ async function main(): Promise<void> {
       format: outputFormat,
       signal: controller.signal,
       log,
+      onUsage: usage => progress.usage(usage),
     });
+    progress.finish();
     print(
       `\n${artifactText(output)}\nEvidence & intermediate files: ${output}`,
       artifacts(output),
     );
   } finally {
+    progress.finish();
     clearInterval(heartbeat);
     process.removeListener("SIGINT", abort);
     process.removeListener("SIGTERM", abort);
