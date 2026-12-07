@@ -7,6 +7,7 @@ import { layoutDiagram } from "./diagram.js";
 import { renderInlineMath } from "./format.js";
 import { mountConcepts, type ConceptActions } from "./concept-reader.js";
 import { mountOverview } from "./overview-reader.js";
+import { mountMethod } from "./method-reader.js";
 
 export function mountReader(container: HTMLElement, report: Report, actions: ConceptActions = {}): () => void {
   const controller = new AbortController();
@@ -14,6 +15,7 @@ export function mountReader(container: HTMLElement, report: Report, actions: Con
   const cleanups: (() => void)[] = [];
   cleanups.push(mountConcepts(container, report, actions));
   cleanups.push(mountOverview(container, report));
+  cleanups.push(mountMethod(container));
   let disposed = false;
   const dialog = container.querySelector<HTMLDialogElement>("#evidence-dialog")!;
   function openEvidence(pageNumber: number, evidenceId?: string): void {

@@ -4,6 +4,7 @@ import { sectionBlocks, sectionClaimIds, visualEntries } from "./content.js";
 import { layoutDiagram } from "./diagram.js";
 import { renderConceptList, renderConceptDialog, renderPrerequisites } from "./background-html.js";
 import { renderOverview, hasOverview } from "./overview-html.js";
+import { renderMethodWalkthrough } from "./method-html.js";
 import { escapeHTML, renderInlineMath as m, renderMathSymbol } from "./format.js";
 export { escapeHTML } from "./format.js";
 
@@ -196,10 +197,12 @@ export function renderReportBody(report: Report, allowImport = false): string {
           report.analysis.claims.find((c) => c.id === id)?.status ===
           "interpretation",
       );
-      const content = sectionBlocks(s).map(block => block.kind === "paragraph"
+      const blocks = sectionBlocks(s).map(block => block.kind === "paragraph"
         ? `<div class="prose content-block"><p>${m(block.text)}</p></div>`
         : renderVisual(block, visuals.find(entry => entry.visual === block)!.id, report, t),
       ).join("");
+      const guide = "walkthrough" in s ? s.walkthrough : undefined;
+      const content = guide ? `${renderMethodWalkthrough(guide, report)}<details class="method-technical"><summary>${report.reader.language === "zh" ? "展开公式、算法细节与理论依据" : "Equations, algorithm details & theory"}</summary>${blocks}</details>` : blocks;
       return `<section class="paper-section" id="${e(s.id)}"><div class="section-kicker"><span>${String(i + 1).padStart(2, "0")}</span>${e(t[s.kind])}${interpretation ? `<small>${e(t.interpretation)}</small>` : ""}</div><h2>${m(s.title)}</h2><p class="question">${m(s.question)}</p>${content}<div class="takeaway"><span>↳ ${e(t.takeaway)}</span><p>${m(s.takeaway)}</p></div><details class="section-sources"><summary>${e(t.evidence)} · ${new Set(claimIds).size}</summary><div class="citations">${evidenceButtons([...new Set(claimIds)], report, t)}</div></details></section>`;
     })
     .join("")}

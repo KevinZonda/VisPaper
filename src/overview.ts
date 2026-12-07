@@ -8,10 +8,21 @@ export const overviewInstructions = `Create overview for section 00 (authors and
 - authors: copy names in source order from the paper front matter. Each author has affiliations and support (exact current-paper page/quote extracts). Include an affiliation only when the author-to-institution assignment is unambiguous. Leave authors empty when they are not given. Do not copy a cited paper's authors into the current paper's authors.
 - Optional year: {value, kind: publication|version, support:{page,quote}}. Distinguish a stated publication year from a preprint/version date; omit when not explicit.
 - nodes: a small graph of the core method and its essential conceptual precursors, normally 3-7 nodes. Each node has a stable id, term, summary, role (exactly one focus; others prior or foundation), and evidenceIds from the current-paper ledger. A node referring to an existing concepts plan also supplies that plan's conceptId and uses its exact term or alias. Resolve acronyms from THIS paper. Nodes may be empty when the source gives no supported lineage.
-- edges: {id,from,to,kind,label,explanation,evidenceIds}. Direction is precursor -> the work that uses, extends or discusses it. kind used_by means the target USES the source (e.g. an optimizer); extended_by means the target changes or extends the source method; compared_with means comparison, unified_by means the target unifies the source, basis_for means theoretical foundation. Name the actual mechanism or branch in label and explanation. Mere citation, similar names or chronology never establish inheritance. Do not turn 'uses PPO in an online branch' into 'improves PPO's objective'. Each edge needs current-paper evidence supporting the relationship, not merely the two names. Include only concepts needed for the current paper; no recursive literature survey. Omit unsupported nodes and edges instead of guessing. Keep every non-focus node connected to the focus through supported relationships.\n\n`;
+- domains: 2–4 supported research areas, each {id,label,description,evidenceIds,parentId?}. Classify ideas using the inspected paper, not acronym memory. Domains may overlap; optional parentId represents a broader area. Nodes supply domainIds and may belong to several areas, including the focus at an intersection. Omit unsupported classifications. Include relevant Related Work strands as well as optimizers; explain where the central idea comes from, not only which optimizer updates parameters.
+- edges: {id,from,to,kind,label,explanation,evidenceIds,context:method|related_work|preliminaries}. Direction is precursor -> the work that uses, extends or discusses it. kind used_by means the target USES the source (e.g. an optimizer); extended_by means the target changes or extends the source method; compared_with means comparison, unified_by means the target unifies the source, basis_for means conceptual/theoretical foundation. Name the actual mechanism or branch in label and explanation. Mere citation, similar names or chronology never establish inheritance. Do not turn 'uses PPO in an online branch' into 'improves PPO's objective'. Each edge needs current-paper evidence supporting the relationship, not merely the two names. context records WHERE that relationship is established, independently of distance. Include useful two-edge paths only when BOTH relationships are supported in the inspected paper; a directly related work is one hop even when discussed in Related Work. Keep at most two hops from the focus, up to 12 nodes and 20 edges. No recursive literature survey or reference-list-only inference. Omit unsupported nodes and edges instead of guessing. Keep every non-focus node connected to the focus through supported relationships.\n\n`;
 
 export function validateOverview(overview: Overview, analysis: Analysis, source: PaperSource): string[] {
   const errors: string[] = [];
+  const domains = new Map(overview.domains?.map(domain => [domain.id, domain]) ?? []);
+  if (domains.size !== (overview.domains?.length ?? 0)) errors.push("Overview: duplicate domain IDs");
+  for (const domain of domains.values()) {
+    const parents = new Set([domain.id]); let parent = domain.parentId;
+    while (parent) {
+      if (!domains.has(parent)) { errors.push(`Overview domain ${domain.id}: unknown parent`); break; }
+      if (parents.has(parent)) { errors.push(`Overview domain ${domain.id}: cyclic parent`); break; }
+      parents.add(parent); parent = domains.get(parent)!.parentId;
+    }
+  }
   const checkQuote = (support: { page: number; quote: string }, label: string): void => {
     const page = source.pages.find(page => page.number === support.page);
     if (!page || !groundSourceQuote(support.quote, page.text)) errors.push(`${label}: quotation is not on source page ${support.page}`);
@@ -36,6 +47,8 @@ export function validateOverview(overview: Overview, analysis: Analysis, source:
   if (overview.nodes.length && overview.nodes.filter(node => node.role === "focus").length !== 1)
     errors.push("Overview graph needs exactly one focus node");
   for (const node of overview.nodes) {
+    if (new Set(node.domainIds).size !== (node.domainIds?.length ?? 0)) errors.push(`Overview node ${node.id}: duplicate domains`);
+    for (const id of node.domainIds ?? []) if (!domains.has(id)) errors.push(`Overview node ${node.id}: unknown domain ${id}`);
     if (node.conceptId) {
       const plan = analysis.concepts?.find(plan => plan.id === node.conceptId);
       if (!plan || ![plan.term, ...plan.aliases].some(term => words(term) === words(node.term))) errors.push(`Overview node ${node.id}: unknown or mismatched concept`);
@@ -64,7 +77,7 @@ export function validateOverview(overview: Overview, analysis: Analysis, source:
     }
     if (overview.nodes.some(node => !connected.has(node.id))) errors.push("Overview graph has a component disconnected from the focus");
   }
-  for (const item of [...overview.nodes, ...overview.edges])
+  for (const item of [...overview.nodes, ...overview.edges, ...domains.values()])
     for (const id of item.evidenceIds)
       if (!analysis.evidence.some(evidence => evidence.id === id)) errors.push(`Overview ${item.id}: unknown evidence ${id}`);
   return errors;

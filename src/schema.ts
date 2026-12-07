@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { backgroundSchema, conceptPlanSchema, readingContextSchema, type Background, type ReadingContext } from "./background-schema.js";
 import { overviewSchema } from "./overview-schema.js";
+import { methodWalkthroughSchema } from "./method-schema.js";
 
 const text = z.string().min(1).max(6000);
 const ids = z.array(z.string().min(1)).min(1).max(30);
@@ -202,6 +203,7 @@ export const blockSchema = z.discriminatedUnion("kind", [
 export const narrativeSchema = legacyNarrativeSchema.extend({
   sections: z.array(legacyNarrativeSchema.shape.sections.element.omit({ paragraphs: true, visual: true }).extend({
     blocks: z.array(blockSchema).min(1).max(12),
+    walkthrough: methodWalkthroughSchema.optional(),
   })).length(6),
 }).strict();
 

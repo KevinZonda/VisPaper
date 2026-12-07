@@ -13,6 +13,9 @@ export const lineageKindSchema = z.enum([
   "used_by", "extended_by", "compared_with", "unified_by", "basis_for",
 ]);
 export const overviewSchema = z.object({
+  domains: z.array(z.object({
+    id: key, label: short, description: z.string().min(1).max(600), parentId: key.optional(), evidenceIds,
+  }).strict()).max(6).optional(),
   authors: z.array(z.object({
     name: short,
     affiliations: z.array(short).max(5),
@@ -29,8 +32,9 @@ export const overviewSchema = z.object({
     summary: z.string().min(1).max(600),
     role: z.enum(["focus", "prior", "foundation"]),
     conceptId: key.optional(),
+    domainIds: z.array(key).max(4).optional(),
     evidenceIds,
-  }).strict()).max(8),
+  }).strict()).max(12),
   edges: z.array(z.object({
     id: key,
     from: key,
@@ -39,7 +43,8 @@ export const overviewSchema = z.object({
     label: short,
     explanation: z.string().min(1).max(1200),
     evidenceIds,
-  }).strict()).max(12),
+    context: z.enum(["method", "related_work", "preliminaries"]).optional(),
+  }).strict()).max(20),
 }).strict();
 
 export type Overview = z.infer<typeof overviewSchema>;

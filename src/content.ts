@@ -24,6 +24,10 @@ export function sectionClaimIds(section: Section): string[] {
   return [...new Set([
     ...section.claimIds,
     ...sectionBlocks(section).flatMap(block => block.kind === "paragraph" ? block.claimIds : []),
+    ...("walkthrough" in section && section.walkthrough ? [
+      ...section.walkthrough.example.claimIds, ...section.walkthrough.steps.flatMap(step => step.claimIds),
+      ...section.walkthrough.terms.flatMap(term => term.claimIds),
+    ] : []),
   ])];
 }
 

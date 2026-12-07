@@ -89,6 +89,13 @@ export function validateNarrative(
   const claims = new Map(a.claims.map((c) => [c.id, c]));
   const evidence = new Map(a.evidence.map((e) => [e.id, e]));
   for (const s of n.sections) {
+    if ("walkthrough" in s && s.walkthrough) {
+      if (s.kind !== "method") errors.push(`${s.id}: walkthrough belongs to the method section`);
+      unique(s.walkthrough.steps.map(step => step.id), `${s.id} walkthrough steps`, errors);
+      for (const step of s.walkthrough.steps)
+        for (const id of step.lineageNodeIds ?? [])
+          if (!a.overview?.nodes.some(node => node.id === id)) errors.push(`${s.id}: unknown walkthrough lineage node ${id}`);
+    }
     for (const id of sectionClaimIds(s))
       if (!claims.has(id)) errors.push(`${s.id}: unknown claim ${id}`);
     const blocks = sectionBlocks(s);

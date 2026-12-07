@@ -35,6 +35,7 @@ export function parseReport(value: unknown, portable = false, allowDraft = false
     "library-search", "queue-controls", "queue-concurrency", "queue-pause", "queue-tab-count", "workspace-close",
     ...(report.version === 2 ? report.background?.concepts.map(concept => `concept-${concept.id}`) ?? [] : []),
     ...report.narrative.sections.map(s => s.id),
+    ...report.narrative.sections.flatMap(s => "walkthrough" in s ? s.walkthrough?.steps.map(step => `method-step-${step.id}`) ?? [] : []),
     ...visualEntries(report.narrative).flatMap(({ id, visual }) =>
       visual.kind === "chart" || visual.kind === "plot" ? [`chart-${id}`]
       : visual.kind === "diagram" ? [`arrow-${id}`] : [],
