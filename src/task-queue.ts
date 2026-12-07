@@ -6,6 +6,8 @@ import { normalizeConfig, type Config } from "./config.js";
 import { readingContextSchema } from "./background-schema.js";
 import type { ReadingContext } from "./background-schema.js";
 import type { BridgeJob, QueueState } from "./bridge-protocol.js";
+import { addPiUsage, type PiUsageSummary } from "./usage.js";
+import { piUsageSchema } from "./usage-schema.js";
 
 export interface QueuePayload {
   input: string; output: string; reader: Config["reader"]; config: Config; readingContext?: ReadingContext;
@@ -20,6 +22,7 @@ const savedSchema = z.object({
     logs: z.array(z.string()), error: z.string().optional(), reused: z.boolean().optional(), label: z.string(),
     createdAt: z.string(), startedAt: z.string().optional(), endedAt: z.string().optional(), attempts: z.number().int().nonnegative(),
     libraryId: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+    piUsage: piUsageSchema.optional(),
     payload: z.object({ input: z.string(), output: z.string(), config: z.custom<Config>(value => !!value && typeof value === "object"),
       reader: z.object({ audience: z.string(), minutes: z.number().int().min(3).max(60), language: z.enum(["zh", "en"]) }),
       readingContext: readingContextSchema.optional(),
@@ -39,7 +42,7 @@ export class TaskQueue {
   private release?: () => Promise<void>;
   private shutdown?: Promise<void>;
   constructor(private directory: string,
-    private execute: (payload: QueuePayload, signal: AbortSignal, log: (message: string) => void) => Promise<string>) {}
+    private execute: (payload: QueuePayload, signal: AbortSignal, log: (message: string) => void, onUsage: (usage: PiUsageSummary) => void) => Promise<string>) {}
   private file() { return join(this.directory, "queue.json"); }
   async init(owner: boolean, concurrency?: number, fallback = 2): Promise<void> {
     this.owner = owner;
@@ -76,7 +79,7 @@ export class TaskQueue {
   }
   private public(job: StoredJob): BridgeJob {
     const { key: _key, payload: _payload, ...value } = job;
-    return { ...value, logs: [...value.logs], ...(job.status === "queued" ? { position: this.jobs.filter(item => item.status === "queued").indexOf(job) + 1 } : {}) };
+    return { ...value, ...(job.piUsage ? { piUsage: { ...job.piUsage } } : {}), logs: [...value.logs], ...(job.status === "queued" ? { position: this.jobs.filter(item => item.status === "queued").indexOf(job) + 1 } : {}) };
   }
   list(): BridgeJob[] { return this.jobs.map(job => this.public(job)); }
   state(): QueueState { return { paused: this.paused, concurrency: this.concurrency,
@@ -91,6 +94,11 @@ export class TaskQueue {
       const job = this.jobs.find(job => job.status === "queued");
       if (!job) break;
       const controller = new AbortController();
+      const previousUsage = job.piUsage;
+      const onUsage = (usage: PiUsageSummary): void => {
+        job.piUsage = addPiUsage(previousUsage, piUsageSchema.parse(usage));
+        void this.persist().catch(() => {});
+      };
       job.status = "running"; job.startedAt = new Date().toISOString(); job.attempts = (job.attempts ?? 0) + 1;
       delete job.error; delete job.endedAt;
       const log = (message: string): void => {
@@ -99,7 +107,7 @@ export class TaskQueue {
       };
       const work = Promise.resolve().then(async () => {
         await this.persist(); controller.signal.throwIfAborted();
-        const libraryId = await this.execute(job.payload, controller.signal, log);
+        const libraryId = await this.execute(job.payload, controller.signal, log, onUsage);
         controller.signal.throwIfAborted();
         job.libraryId = libraryId; job.status = "complete"; log("讲解已生成，可在书架中阅读。");
       }).catch(error => {

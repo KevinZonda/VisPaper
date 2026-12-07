@@ -1,3 +1,4 @@
+import type { PiUsageSummary } from "./usage.js";
 export const defaultViewerUrl = "https://papervis.kevinzonda.com/";
 export interface BridgeConnection { endpoint: string; token: string; report?: string }
 export interface BridgeJob {
@@ -13,6 +14,7 @@ export interface BridgeJob {
   attempts?: number;
   position?: number;
   libraryId?: string;
+  piUsage?: PiUsageSummary;
 }
 export interface ReadingPosition { anchor: string; label?: string; blockIndex?: number; offset: number; progress: number }
 export interface LibraryEntry {

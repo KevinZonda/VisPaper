@@ -5,7 +5,7 @@ import type { Report } from "./schema.js";
 import type { AIProvider } from "./providers.js";
 import { structured, saveJSON } from "./pipeline.js";
 import { AgentRun, type AgentLimits } from "./agent-run.js";
-import { formatPiUsage } from "./usage.js";
+import { formatPiUsage, type PiUsageSummary } from "./usage.js";
 import { conceptPlanSchema, conceptSchema, type Background } from "./background-schema.js";
 import { validateConceptPlans, validateBackground, compactBackground } from "./background.js";
 import { groundSourceQuote } from "./grounding.js";
@@ -17,6 +17,7 @@ export interface EnrichOptions {
   report: Report; index: number; output: string; planner: AIProvider; writer: AIProvider; reviewer: AIProvider;
   agent?: Partial<AgentLimits>; signal?: AbortSignal; log?: (message: string) => void;
   referenceLoader?: typeof loadBackgroundSource;
+  onUsage?: (usage: PiUsageSummary) => void;
 }
 
 /** A bounded, separately reviewed background task; it never rewrites the paper. */
@@ -25,7 +26,8 @@ export async function enrichPrerequisite(options: EnrichOptions): Promise<Backgr
   const selected = analysis.prerequisites[index];
   if (!Number.isInteger(index) || !selected) throw new Error("Unknown prerequisite");
   await mkdir(output, { recursive: true });
-  const log = options.log ?? (() => {}), run = new AgentRun(output, options.agent, options.signal, usage => log(formatPiUsage(usage)));
+  const log = options.log ?? (() => {}), run = new AgentRun(output, options.agent, options.signal,
+    options.onUsage ?? (usage => log(formatPiUsage(usage))));
   await run.init();
   const common = { output, language: reader.language, signal: run.signal, run, log };
   try {

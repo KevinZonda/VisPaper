@@ -5,12 +5,14 @@ import { mergePrerequisite, prerequisiteConcept } from "./prerequisites.js";
 import { compactBackground } from "./background.js";
 import { parseReport } from "./report.js";
 import { toBlockNarrative } from "./content.js";
+import type { PiUsageSummary } from "./usage.js";
+import { updateTokenUsage } from "./usage-html.js";
 
 export interface ConceptActions {
   canGenerate?: () => boolean;
-  explain?: (report: Report, concept: Concept, progress: (text: string) => void, signal: AbortSignal) => Promise<string>;
+  explain?: (report: Report, concept: Concept, progress: (text: string) => void, signal: AbortSignal, onUsage?: (usage: PiUsageSummary) => void) => Promise<string>;
   openRelated?: (text: string, label: string) => Promise<boolean>;
-  enrich?: (report: Report, index: number, progress: (text: string) => void, signal: AbortSignal) => Promise<string>;
+  enrich?: (report: Report, index: number, progress: (text: string) => void, signal: AbortSignal, onUsage?: (usage: PiUsageSummary) => void) => Promise<string>;
   updated?: (report: Report) => void;
 }
 
@@ -55,7 +57,8 @@ export function mountConcepts(container: HTMLElement, report: Report, actions: C
   if (!dialog) return () => {};
   annotateTerms(container, concepts);
   const zh = report.reader.language === "zh", controller = new AbortController();
-  const states = new Map<string, { running?: boolean; text?: string; message?: string; cancel?: AbortController }>();
+  type State = { running?: boolean; text?: string; message?: string; cancel?: AbortController; usage?: PiUsageSummary };
+  const states = new Map<string, State>();
   let disposed = false;
   let opener: HTMLElement | undefined, readingAnchor: { element: HTMLElement; top: number } | undefined;
   const restorePosition = (): void => {
@@ -80,14 +83,16 @@ export function mountConcepts(container: HTMLElement, report: Report, actions: C
     card.querySelector<HTMLElement>("[data-cancel-prerequisite]")!.hidden = !state?.running;
     card.querySelector<HTMLElement>("[data-prerequisite-connection]")!.hidden = connected;
     card.querySelector<HTMLElement>("[data-prerequisite-status]")!.textContent = state?.message ?? "";
+    updateTokenUsage(card.querySelector("[data-token-usage]"), state?.usage, !!state?.running);
   };
   const update = (id: string): void => {
     if (disposed) return;
     const card = container.querySelector<HTMLElement>(`[data-concept-card="${id}"]`);
     if (!card) return;
+    const state = states.get(id);
+    updateTokenUsage(card.querySelector("[data-token-usage]"), state?.usage, !!state?.running);
     const button = card.querySelector<HTMLButtonElement>("[data-explain-concept]");
     if (!button) return;
-    const state = states.get(id);
     const connected = !!actions.explain && !!actions.canGenerate?.();
     button.disabled = !!state?.running || (!state?.text && !connected);
     button.textContent = state?.text ? (zh ? "打开原论文解读" : "Read original-paper explanation") : state?.running ? (zh ? "正在生成…" : "Generating…") : (zh ? "解读原论文" : "Explain original paper");
@@ -112,9 +117,10 @@ export function mountConcepts(container: HTMLElement, report: Report, actions: C
     } else if (target.dataset.enrichPrerequisite !== undefined) {
       const index = Number(target.dataset.enrichPrerequisite), key = `p:${index}`;
       if (!actions.enrich || !actions.canGenerate?.() || states.get(key)?.running) return;
-      const cancel = new AbortController(), state = { running: true, message: zh ? "正在提交补充任务…" : "Submitting background task…", cancel };
+      const cancel = new AbortController(), state: State = { running: true, message: zh ? "正在提交补充任务…" : "Submitting background task…", cancel };
       states.set(key, state); updatePrerequisite(index);
-      void actions.enrich(report, index, text => { state.message = text; updatePrerequisite(index); }, cancel.signal).then(text => {
+      void actions.enrich(report, index, text => { state.message = text; updatePrerequisite(index); }, cancel.signal,
+        usage => { state.usage = usage; updatePrerequisite(index); }).then(text => {
         if (disposed || cancel.signal.aborted) return;
         const next = parseReport(JSON.parse(text), true);
         const core = (value: Report) => JSON.stringify([value.source, value.reader, value.analysis, value.version === 2 ? value.narrative : toBlockNarrative(value.narrative), value.generatedAt, value.provider]);
@@ -125,7 +131,10 @@ export function mountConcepts(container: HTMLElement, report: Report, actions: C
         Object.assign(report, merged);
         concepts = report.version === 2 ? report.background!.concepts : [];
         const saved = prerequisiteConcept(report, index)!;
+        state.message = zh ? "补充解释已保存。" : "Background explanation saved.";
+        states.set(saved.id, state);
         dialog.insertAdjacentHTML("beforeend", renderConceptCard(report, saved));
+        update(saved.id);
         const link = container.querySelector<HTMLElement>(`[data-prerequisite="${index}"]`)!;
         link.textContent = zh ? "查看解释 ↗" : "Read explanation ↗";
         annotateTerms(container, concepts);
@@ -137,7 +146,7 @@ export function mountConcepts(container: HTMLElement, report: Report, actions: C
           heading.tabIndex = -1; heading.focus({ preventScroll: true });
         }
       }).catch(error => { state.message = cancel.signal.aborted ? (zh ? "任务已取消。" : "Task cancelled.") : error instanceof Error ? error.message : String(error); })
-        .finally(() => { state.running = false; updatePrerequisite(index); });
+        .finally(() => { state.running = false; updatePrerequisite(index); const card = prerequisiteConcept(report, index); if (card) update(card.id); });
     } else if (target.dataset.concept) {
       const concept = concepts.find(concept => concept.id === target.dataset.concept);
       if (!concept) return;
@@ -156,9 +165,10 @@ export function mountConcepts(container: HTMLElement, report: Report, actions: C
         return;
       }
       if (previous?.running || !actions.explain || !actions.canGenerate?.()) return;
-      const cancel = new AbortController(), state = { running: true, message: zh ? "正在提交原论文解读任务…" : "Submitting original-paper task…", cancel, text: undefined as string | undefined };
+      const cancel = new AbortController(), state: State = { running: true, message: zh ? "正在提交原论文解读任务…" : "Submitting original-paper task…", cancel };
       states.set(id, state); update(id);
-      void actions.explain(report, concept, text => { state.message = text; update(id); }, cancel.signal).then(text => {
+      void actions.explain(report, concept, text => { state.message = text; update(id); }, cancel.signal,
+        usage => { state.usage = usage; update(id); }).then(text => {
         state.text = text; state.message = zh ? "解读已准备好，可随时打开。" : "The explanation is ready to open.";
       }).catch(error => { state.message = cancel.signal.aborted ? (zh ? "任务已取消。" : "Task cancelled.") : error instanceof Error ? error.message : String(error); })
         .finally(() => { state.running = false; update(id); });

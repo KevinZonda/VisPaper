@@ -1,10 +1,30 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { PiUsageMeter, hasReportedCacheRead, formatPiUsage, type PiTokenUsage } from "../src/usage.js";
+import { PiUsageMeter, hasReportedCacheRead, formatPiUsage, formatTokenUsage, addPiUsage, type PiTokenUsage } from "../src/usage.js";
 import { TerminalProgress } from "../src/progress.js";
 
 const usage = (overrides: Partial<PiTokenUsage> = {}): PiTokenUsage => ({
   input: 20, output: 10, cacheRead: 80, cacheWrite: 0, totalTokens: 110, cacheReadReported: true, ...overrides,
+});
+test("frontend usage shows exact totals, unknown counters, partial cache coverage and lower bounds", () => {
+  assert.equal(formatTokenUsage(), "In: -- (Cache --), Out: --");
+  const meter = new PiUsageMeter();
+  meter.add(usage({ input: 500, cacheRead: 500, output: 100, totalTokens: 1100 }));
+  assert.equal(formatTokenUsage(meter.snapshot()), "In: 1,000 (Cache 50.0%), Out: 100");
+  meter.add(usage({ input: 100, cacheRead: 0, output: 20, cacheReadReported: false }));
+  assert.equal(formatTokenUsage(meter.snapshot()), "In: 1,100 (Cache 50.0% · 1/2), Out: 120");
+  meter.add(usage({ input: 0, output: 0, cacheRead: 0, totalTokens: 0, cacheReadReported: false }));
+  assert.equal(formatTokenUsage(meter.snapshot()), "In: ≥1,100 (Cache 50.0% · 1/3), Out: ≥120");
+  const emptyCache = new PiUsageMeter(); emptyCache.add(usage({ input: 100, cacheRead: 0 }));
+  assert.equal(formatTokenUsage(emptyCache.snapshot()), "In: 100 (Cache 0.0%), Out: 10");
+});
+
+test("independent attempts retain weighted cache statistics without mutating snapshots", () => {
+  const a = new PiUsageMeter(), b = new PiUsageMeter();
+  a.add(usage()); b.add(usage({ input: 810, cacheRead: 90 }));
+  const first = a.snapshot(), second = b.snapshot(), combined = addPiUsage(first, second);
+  assert.equal(combined.inputTokens, 1000); assert.equal(combined.cacheReadPercentage, 17);
+  assert.equal(first.cacheReadPercentage, 80); assert.equal(second.cacheReadPercentage, 10);
 });
 test("Pi totals include cache input once and use a weighted cache percentage", () => {
   const meter = new PiUsageMeter();

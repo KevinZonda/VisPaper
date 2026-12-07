@@ -42,6 +42,8 @@ CLI 默认导出离线 HTML 和 `report.portable.json`。`--format json` 跳过 
 
 `AgentRun` 为整个 paper run 共享模型步数、已报告 token、工具调用和总时限。Pi 在每次模型请求前申请步骤，消息完成后累计用量；CLI 的一次完成计一个步骤，未报告 token 记为 unmetered。输出额度取模型上限、maxOutputTokens 和剩余预算中的最小值。输入用量在返回后才能计入，达到阈值会拒绝接受结果，不能保证最后一次请求绝不超支。
 
+桥接把 Pipeline 与背景补充的 onUsage 回调传入 TaskQueue，累计快照通过 BridgeJob.piUsage 独立于日志持久化并返回前端。一次执行内以最新快照覆盖，重试以此前用量为基线相加；缓存比例按已报告缓存字段的输入加权。usage-html.ts 为任务列表、提交状态及概念面板渲染同一格式，轮询同时更新状态与用量，结束后保留最终值。旧队列允许缺少字段，缺失指标显示未知，不从截断日志或估算 token 推导精确值。
+
 `paper-tools.ts` 暴露论文搜索、分页读取、证据查询、候选验证和受控预览。参数经过 JSON schema 和 Zod 校验；文件图片仅可读取输出目录中的已提取 JPEG，并核对真实路径；复审也支持报告中已内嵌的 JPEG/PNG/WebP，图片工具限制 4 MiB。搜索复用原文索引，忽略空白、排版引号和行末断词，返回原文偏移与连续文本。摘录阶段仅提供候选验证，初始叙事仅提供验证和预览，避免跨阶段引入未入账的测量；分析、审查、修正可检索原文。没有 shell、任意文件访问、浏览器或委派工具。
 
 Pi 根据模型 contextWindow 计算原文字节预算，预留提示、工具和输出空间；在项目 400 KiB 上限内，能容纳的论文直接进入分析，超出才逐块摘录。submit_result 先执行应用的 schema、grounding 和语义约束检查，失败作为工具结果反馈到原会话；普通 JSON 结果也必须通过相同检查，不能用自然结束绕过验证。外层 structured() 仍独立复验。到最后一轮时，在 prepareNextTurnWithContext 中收敛工具，并让 Pi 的声明变更进入模型上下文。每次 complete() 创建新 Pi Agent，review 不继承 writer 的会话。

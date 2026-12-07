@@ -3,6 +3,8 @@ import type { Report } from "./schema.js";
 import type { Concept } from "./background-schema.js";
 import { mountWorkspace } from "./viewer-workspace.js";
 import { readViewerLocation } from "./viewer-location.js";
+import type { PiUsageSummary } from "./usage.js";
+import { updateTokenUsage } from "./usage-html.js";
 
 type OpenReport = (read: () => Promise<string>, label: string, libraryId?: string) => Promise<boolean>;
 export function mountBridge(openReport: OpenReport) {
@@ -15,6 +17,7 @@ export function mountBridge(openReport: OpenReport) {
   const submit = document.querySelector<HTMLButtonElement>("#generate-submit")!;
   const cancel = document.querySelector<HTMLButtonElement>("#generate-cancel")!;
   const logs = document.querySelector<HTMLElement>("#bridge-logs")!;
+  const usageLine = document.querySelector<HTMLElement>("#bridge-usage");
   const route = document.querySelector<HTMLElement>("#bridge-route")!;
   const file = document.querySelector<HTMLInputElement>("#paper-file")!;
   let connection: BridgeConnection | undefined, generate = false, epoch = 0, job: string | undefined;
@@ -44,6 +47,7 @@ export function mountBridge(openReport: OpenReport) {
       if (current !== epoch || sequence !== pollRequest) return;
       const selected = session.jobs.find(item => item.id === job);
       if (selected) {
+        updateTokenUsage(usageLine, selected.piUsage, ["running", "queued"].includes(selected.status));
         logs.textContent = selected.logs.filter(line => !line.startsWith("Required skills:")).join("\n"); logs.scrollTop = logs.scrollHeight;
         cancel.hidden = !generate || !["queued", "running"].includes(selected.status); cancel.disabled = false;
       }
@@ -58,6 +62,7 @@ export function mountBridge(openReport: OpenReport) {
   async function connect(next: BridgeConnection): Promise<void> {
     const destination = readViewerLocation(location.search);
     epoch++; clearTimeout(timer); job = undefined; connection = next; generate = false;
+    updateTokenUsage(usageLine); logs.textContent = "";
     connectForm.hidden = false; form.hidden = true;
     document.dispatchEvent(new CustomEvent("vispaper-connection", { detail: false }));
     const current = epoch; panel.open = true; message.textContent = "正在连接本机 CLI…";
@@ -160,7 +165,7 @@ export function mountBridge(openReport: OpenReport) {
       const entry = await (await api(`library/${id}/reading`, { method: "POST", keepalive, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ position, ...(completed !== undefined ? { completed } : {}) }) })).json() as LibraryEntry;
       return entry;
     },
-    async enrich(report: Report, index: number, progress: (text: string) => void, signal: AbortSignal): Promise<string> {
+    async enrich(report: Report, index: number, progress: (text: string) => void, signal: AbortSignal, onUsage?: (usage: PiUsageSummary) => void): Promise<string> {
       if (!connection || !generate) throw new Error("请先连接本机 Agent。");
       const selected = connection, current = epoch;
       let id: string | undefined;
@@ -178,10 +183,12 @@ export function mountBridge(openReport: OpenReport) {
         }
         let result = await (await api("prerequisites", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ libraryId: entry.id, index }) }, selected)).json() as BridgeJob;
         id = result.id; check();
+        if (result.piUsage) onUsage?.(result.piUsage);
         while (result.status === "running" || result.status === "queued") {
           progress(result.status === "queued" ? `正在排队${result.position ? `，位置 ${result.position}` : ""}…` : result.logs.at(-1) ?? "正在补充解释…");
           await new Promise(resolve => setTimeout(resolve, 1200)); check();
           result = await (await api(`jobs/${id}`, {}, selected)).json() as BridgeJob;
+          check(); if (result.piUsage) onUsage?.(result.piUsage);
         }
         check();
         if (result.status !== "complete") throw new Error(result.status === "cancelled" ? "任务已取消。" : result.error ?? "补充解释失败。");
@@ -189,7 +196,7 @@ export function mountBridge(openReport: OpenReport) {
         void workspace.refresh(); return text;
       } finally { signal.removeEventListener("abort", cancelTask); }
     },
-    async explain(report: Report, concept: Concept, progress: (text: string) => void, signal: AbortSignal): Promise<string> {
+    async explain(report: Report, concept: Concept, progress: (text: string) => void, signal: AbortSignal, onUsage?: (usage: PiUsageSummary) => void): Promise<string> {
       if (!connection || !generate) throw new Error("请先连接本机 Agent。");
       const source = report.version === 2 ? report.background?.sources.find(source => source.id === concept.paperSourceId) : undefined;
       if (!source) throw new Error("尚未取得可核对的原论文。");
@@ -203,6 +210,7 @@ export function mountBridge(openReport: OpenReport) {
         const created = await (await api("jobs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: source.url, ...report.reader, readingContext }) }, selected)).json() as BridgeJob;
         id = created.id;
         if (signal.aborted || current !== epoch) { cancelTask(); throw new Error("任务连接已取消或更换。"); }
+        if (created.piUsage) onUsage?.(created.piUsage);
         let result = created;
         while (result.status === "running" || result.status === "queued") {
           signal.throwIfAborted();
@@ -210,6 +218,8 @@ export function mountBridge(openReport: OpenReport) {
           progress(result.status === "queued" ? `正在排队${result.position ? `，位置 ${result.position}` : ""}…` : result.logs.at(-1) ?? "正在生成原论文解读…");
           await new Promise(resolve => setTimeout(resolve, 1200)); signal.throwIfAborted();
           result = await (await api(`jobs/${id}`, {}, selected)).json() as BridgeJob;
+          if (current !== epoch) { cancelTask(); throw new Error("本机连接已更换。"); }
+          signal.throwIfAborted(); if (result.piUsage) onUsage?.(result.piUsage);
         }
         if (result.status !== "complete") throw new Error(result.status === "cancelled" ? "任务已取消。" : result.error ?? "原论文解读失败。");
         const value = await (await api(`reports/${id}`, {}, selected)).json() as Report;

@@ -63,3 +63,21 @@ export function formatPiUsage(usage: PiUsageSummary): string {
     : `${usage.cacheReadPercentage.toFixed(1)}%${usage.cacheReportedRequests < usage.requests ? ` (${usage.cacheReportedRequests}/${usage.requests})` : ""}`;
   return `Pi | in ${input} | out ${output} | cache read ${cache} | calls ${usage.requests}`;
 }
+
+/** Combine independent attempts; percentages are weighted by reported input. */
+export function addPiUsage(previous: PiUsageSummary | undefined, current: PiUsageSummary): PiUsageSummary {
+  const next = { ...current };
+  if (previous) for (const key of Object.keys(current) as (keyof PiUsageSummary)[]) {
+    if (key !== "cacheReadPercentage") next[key] += previous[key];
+  }
+  next.cacheReadPercentage = next.cacheReportedInputTokens > 0 ? next.cacheReadTokens / next.cacheReportedInputTokens * 100 : null;
+  return next;
+}
+
+export function formatTokenUsage(usage?: PiUsageSummary): string {
+  const count = (value: number) => `${usage?.unmeteredRequests ? "≥" : ""}${value.toLocaleString("en-US")}`;
+  const input = usage?.reportedRequests ? count(usage.inputTokens) : "--";
+  const output = usage?.reportedRequests ? count(usage.outputTokens) : "--";
+  const cache = usage?.cacheReadPercentage == null ? "--" : `${usage.cacheReadPercentage.toFixed(1)}%${usage.cacheReportedRequests < usage.requests ? ` · ${usage.cacheReportedRequests}/${usage.requests}` : ""}`;
+  return `In: ${input} (Cache ${cache}), Out: ${output}`;
+}

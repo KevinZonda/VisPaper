@@ -19,6 +19,7 @@ import { enrichPrerequisite } from "./enrich.js";
 import { prerequisiteConcept } from "./prerequisites.js";
 import type { Background } from "./background-schema.js";
 import type { Report } from "./schema.js";
+import type { PiUsageSummary } from "./usage.js";
 
 const readerSchema = z.object({
   audience: z.string().trim().min(1).max(2000).optional(),
@@ -32,6 +33,7 @@ const queueUpdate = z.object({ paused: z.boolean().optional(), concurrency: z.nu
 export interface BridgeTask {
   input: string; output: string; reader: Config["reader"]; signal: AbortSignal;
   log: (message: string) => void; readingContext?: ReadingContext;
+  onUsage: (usage: PiUsageSummary) => void;
 }
 export interface BridgeOptions {
   config: Config; output: string; port?: number; viewer?: string; report?: string; generate?: boolean;
@@ -53,7 +55,7 @@ export async function executeBridgeTask(config: Config, task: BridgeTask, limite
   await explainPaper({ input: prepared.file, sourceUrl: prepared.url, output: task.output,
     provider: connection(config.pipeline.analysis), excerpts: connection(config.pipeline.excerpts), writer: connection(config.pipeline.narrative),
     reviewer: config.pipeline.review === null ? undefined : connection(config.pipeline.review), reader: task.reader,
-    format: "json", signal: task.signal, log: task.log, agent: config.agent, readingContext: task.readingContext });
+    format: "json", signal: task.signal, log: task.log, onUsage: task.onUsage, agent: config.agent, readingContext: task.readingContext });
 }
 export async function startBridge(options: BridgeOptions) {
   const viewer = new URL(options.viewer ?? defaultViewerUrl);
@@ -64,9 +66,9 @@ export async function startBridge(options: BridgeOptions) {
   await mkdir(output, { recursive: true });
   const library = new LocalLibrary(directory);
   const limiter = new ProviderLimiter(options.config.queue.providerConcurrency, options.concurrency ?? options.config.queue.concurrency);
-  const queue = new TaskQueue(directory, async (payload, signal, log) => {
+  const queue = new TaskQueue(directory, async (payload, signal, log, onUsage) => {
     await mkdir(payload.output, { recursive: true });
-    const task: BridgeTask = { ...payload, signal, log };
+    const task: BridgeTask = { ...payload, signal, log, onUsage };
     if (payload.prerequisite) {
       const { libraryId, index } = payload.prerequisite, report = await library.read(libraryId);
       signal.throwIfAborted();
@@ -74,7 +76,7 @@ export async function startBridge(options: BridgeOptions) {
       const connection = (name: string) => limiter.wrap(createAIProvider(getProfile(payload.config, name), name));
       if (!options.enrich && !payload.config.pipeline.review) throw new Error("请先配置 review provider，补充解释需要事实审查。");
       const background = options.enrich ? await options.enrich(task, report, index) : await enrichPrerequisite({
-        report, index, output: payload.output, signal, log, agent: payload.config.agent,
+        report, index, output: payload.output, signal, log, onUsage, agent: payload.config.agent,
         planner: connection(payload.config.pipeline.analysis), writer: connection(payload.config.pipeline.narrative),
         reviewer: connection(payload.config.pipeline.review!),
       });
