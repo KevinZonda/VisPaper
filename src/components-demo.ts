@@ -37,6 +37,16 @@ export async function createComponentsDemo(output: string, format: OutputFormat 
   const narrative = toBlockNarrative(base.narrative);
   narrative.dek += " 本示例还展示多内容块、独立表格、折线、散点和可点击的结构图；所有测量值均为虚构教学数据。";
   const method = narrative.sections.find(section => section.kind === "method")!;
+  method.walkthrough = {
+    overview: "沿同一个检索问题，先保留种子，再补邻居，最后合并窗口。下面逐步看输入和输出；原来的图表与说明保留在技术细节里。",
+    example: { title: "让答案与它的条件一起出现", kind: "illustrative", setup: "设想问题命中的一句答案，需要前一句的条件才能正确理解。这个例子只解释处理过程，不提供额外测量。", claimIds: ["c4"] },
+    terms: [{ term: "种子片段", meaning: "检索排序已经选中的片段。窗口方法沿用同样的种子。", claimIds: ["c4"] }],
+    steps: [
+      { id: "seed", title: "保留相同种子", input: "问题和原来的检索结果。", action: "沿用相同的种子片段。", output: "选定的种子集合。", why: "保持初始检索结果不变，观察补充上下文带来的作用。", example: "先保留命中答案句的片段，还不向它添加内容。", claimIds: ["c4"], lineageNodeIds: ["independent"] },
+      { id: "neighbors", title: "补入邻近上下文", input: "种子及它在文档中的位置。", action: "补入同一文档内，种子前后相邻的片段。", output: "围绕每个种子的上下文窗口。", why: "答案句依赖的条件可能在相邻文本里。", example: "如果条件所在的前一句落在前邻居中，它现在会随这个邻居进入窗口；这里不保证所有条件都在相邻片段里。", claimIds: ["c4"], lineageNodeIds: ["windowed"] },
+      { id: "merge", title: "合并重叠窗口", input: "扩展后的多个上下文窗口。", action: "合并彼此重叠的窗口。", output: "整理后的上下文。", why: "多个种子的邻近范围可能重叠，合并后统一组织这些内容。", example: "如果另一颗种子也覆盖了这一段上下文，重叠部分在这里合并。", claimIds: ["c4"], lineageNodeIds: ["windowed"] },
+    ],
+  };
   method.blocks.push({ kind: "paragraph", text: "同一处理过程也可以用分支结构展示：种子向前、向后扩展，随后合并窗口。点击节点查看含义与出处。", claimIds: ["c4"] }, {
     kind: "diagram", label: "从相同种子分支扩展，再合并窗口",
     note: "概念示意；两条支路分别表示取同一文档的前邻居和后邻居，不表示并行执行或额外模型。",
