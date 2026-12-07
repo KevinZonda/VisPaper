@@ -146,6 +146,7 @@ export interface PaperSource {
   fileName: string;
   kind: "pdf" | "text";
   sha256: string;
+  originUrl?: string;
   pages: SourcePage[];
   warnings: string[];
   attribution?: {

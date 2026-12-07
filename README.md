@@ -11,17 +11,41 @@
 ```bash
 npm install
 python3 -m pip install pymupdf
+npm run install:cli
 
 # 检查安装；加 --smoke 会真实调用模型，可能消耗现有账号额度
-npm run doctor
-npm run doctor -- --smoke
+vispaper doctor
+vispaper doctor --smoke
 
 # 无需模型，生成真实论文 The Override Gap 的已核对示例
-npm run demo
-npm run vispaper -- serve output/demo
+vispaper demo
+vispaper serve output/demo
 ```
 
 访问终端显示的 `http://127.0.0.1:4173`，也可以直接打开 `output/demo/index.html`。HTML 内嵌可视化脚本、数据和 PDF 原页图像，不依赖 CDN。
+
+安装后可以在任意目录运行 `vispaper`。输入、输出与 `.vispaper.json` 配置文件相对于调用时的目录；内置示例、写作 SKILL 和 PDF 工具则从安装目录加载。`vispaper --help` 查看参数，`vispaper --version` 查看版本。`doctor` 检查 Node、Python / PyMuPDF 和模型 CLI，普通检查不调用模型。
+
+用户配置可放在 `~/.config/vispaper/config.json`（设置了 `XDG_CONFIG_HOME` 时使用其下的 `vispaper/config.json`）。项目配置在其上按字段覆盖，适合保存与工作目录无关的 Python 和模型 CLI 路径，例如：
+
+```json
+{
+  "python": "/absolute/path/to/python3",
+  "providers": { "mcode": { "command": "/absolute/path/to/mcode" } }
+}
+```
+
+也可单次传入 `--python /path/to/python3`，或设置 `VISPAPER_PYTHON`。优先级为命令参数、环境变量、配置文件、默认 `python3`。
+
+也可以构建可单独安装的本地包：
+
+```bash
+mkdir -p output/packages
+npm pack --pack-destination output/packages
+npm install -g ./output/packages/vispaper-0.1.0.tgz
+```
+
+包内包含构建好的程序、前端资源、写作 SKILL、PDF 提取脚本和真实示例；运行时不需要 TypeScript、tsx 或 esbuild。`npm run install:cli` 适合开发时链接当前目录；本地 `.tgz` 安装会复制运行文件。Python / PyMuPDF 和所选模型 CLI 仍需在本机安装。
 
 默认示例采用 [The Override Gap, arXiv:2604.23750v3](https://arxiv.org/abs/2604.23750v3)。仓库保存原始 PDF 和讲解快照；`npm run demo` 从快照生成 HTML，不调用模型。页面包含作者、版本、原文链接与许可信息。
 
@@ -36,7 +60,7 @@ npm run example:generate
 ## 处理自己的论文
 
 ```bash
-npm run vispaper -- explain /path/to/paper.pdf \
+vispaper explain /path/to/paper.pdf \
   --provider kimi \
   --audience '了解基础机器学习，想理解方法创新的读者' \
   --minutes 12 \
@@ -44,6 +68,17 @@ npm run vispaper -- explain /path/to/paper.pdf \
 ```
 
 支持 `.pdf`、`.md`、`.txt`。Markdown / 文本默认是一页，可以用换页符或单独一行 `<!-- page -->` 分页。扫描 PDF 需先 OCR；程序不会把无法提取的文字当作已读内容。第一版限制：PDF 最多 250 页、输入文件最多 60 MiB、提取的文本最多 400 KiB；超限会明确报错。
+
+也支持 PDF 链接与 arXiv 摘要链接：
+
+```bash
+vispaper explain https://arxiv.org/pdf/2604.23750v3 \
+  --provider codex --reviewer mcode -o output/override-gap
+```
+
+下载的 PDF 保存到输出目录的 `input/`，来源 URL 保存在 `source.json`。下载限制为60秒、60 MiB，返回 HTML 或请求失败时直接报错。
+
+生成、渲染、示例和预览支持 `--json`，例如 `vispaper demo -o output/demo --json`。生成进度写到 stderr，stdout 保留 JSON 结果。失败返回非零退出码，取消返回130。
 
 按阶段选择不同模型：
 
@@ -145,6 +180,7 @@ Kimi 和 mcode 在本机提供 `acp` 子命令；当前 Codex 提供原生 `exec
 npm run typecheck
 npm test
 npm run build
+npm run test:package
 node dist/cli.js demo --out output/built-demo
 ```
 

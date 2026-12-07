@@ -7,6 +7,16 @@
   "bin": {
     "vispaper": "dist/cli.js"
   },
+  "files": [
+    "dist/",
+    "scripts/extract_pdf.py",
+    "skills/",
+    "examples/",
+    "tests/fixtures/",
+    "vispaper.config.example.json",
+    "docs/architecture.md",
+    "AGENTS.md"
+  ],
   "scripts": {
     "vispaper": "tsx src/cli.ts",
     "doctor": "tsx src/cli.ts doctor",
@@ -15,7 +25,10 @@
     "example:generate": "tsx src/cli.ts explain examples/2604.23750v3.pdf --provider codex --writer codex --reviewer mcode --audience '了解机器学习基础，希望通过具体例子理解 LoRA、超网络和知识冲突的新读者' --minutes 15 --out output/override-gap",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test tests/*.test.ts",
-    "build": "tsc && node scripts/build-client.mjs"
+    "build": "tsc && node scripts/build-client.mjs",
+    "prepack": "npm run build",
+    "install:cli": "npm run build && npm link --ignore-scripts",
+    "test:package": "node scripts/test-package.mjs"
   },
   "engines": {
     "node": ">=22"

@@ -2,7 +2,11 @@ import { createServer } from "node:http";
 import { readFile, realpath, stat } from "node:fs/promises";
 import { resolve, sep, extname } from "node:path";
 
-export async function serve(directory: string, port: number): Promise<void> {
+export async function serve(
+  directory: string,
+  port: number,
+  json = false,
+): Promise<void> {
   const root = await realpath(directory);
   const types: Record<string, string> = {
     ".html": "text/html; charset=utf-8",
@@ -56,7 +60,11 @@ export async function serve(directory: string, port: number): Promise<void> {
     server.once("error", reject);
     server.listen(port, "127.0.0.1", () => resolve());
   });
-  console.log(`VisPaper preview: http://127.0.0.1:${port}`);
+  const address = server.address() as { port: number };
+  const url = `http://127.0.0.1:${address.port}`;
+  console.log(
+    json ? JSON.stringify({ url, output: root }) : `VisPaper preview: ${url}`,
+  );
   const close = (): void => {
     server.close();
   };

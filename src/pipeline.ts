@@ -23,6 +23,7 @@ import { groundQuotes } from "./grounding.js";
 
 export interface PipelineOptions {
   input: string;
+  sourceUrl?: string;
   output: string;
   provider: AIProvider;
   writer?: AIProvider;
@@ -195,6 +196,7 @@ export async function explainPaper(options: PipelineOptions): Promise<Report> {
       options.output,
       options.signal,
     );
+    if (options.sourceUrl) source.originUrl = options.sourceUrl;
     await saveJSON(join(options.output, "source.json"), source);
     const totalBytes = source.pages.reduce(
       (n, p) => n + Buffer.byteLength(p.text),
