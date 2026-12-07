@@ -36,6 +36,8 @@ CLI 默认导出离线 HTML 和 `report.portable.json`。`--format json` 跳过 
 
 `AIProvider` 接收 prompt、JSON schema、取消信号，以及可选论文工具和共享预算。三个 CLI 适配器仍为 subprocess 连接；`PiProvider` 使用固定版本的 `pi-agent-core` 与 `pi-ai`，在当前进程运行模型与工具循环。CLI 和网页桥接通过 `provider-factory.ts` 创建命名连接。
 
+Codex 的 [Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs) 要求每层对象的全部属性都在 `required` 中。`structured-output.ts` 在传输时递归转换：对象关闭额外属性，`oneOf` 转为 `anyOf`，可选字段使用必填的可空字段表示；原始 schema 保持不变。返回值按原始 schema 恢复可选字段，真正允许的 `null` 和不合法的必填值保留，交给本地 Zod 与证据校验处理。Pi 在发送的工具声明中应用同样转换，在 SDK 校验工具参数前恢复字段；普通 JSON 完成也走相同恢复逻辑。传输适配版本计入连接缓存键。
+
 ## 嵌入式循环
 
 配置保留 version 1：旧连接默认 `runtime: "cli"`，Pi 连接声明 `runtime: "pi"`、provider、model 和可选 apiKeyEnv / apiKeyFile。凭证源二选一，文件只读取单个 key，不进入 prompt、缓存身份或报告。更换 runtime 会清除旧执行器和模型参数。自定义 baseUrl 需声明 api；远程地址需显式凭证源，不把其他服务的凭证隐式转发给自定义地址。

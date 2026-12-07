@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { z } from "zod";
 import { createServer, type ServerResponse } from "node:http";
 import { mkdtemp, mkdir, readFile, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -15,6 +16,7 @@ import { applyRevision } from "../src/revision.js";
 import { parseReport } from "../src/report.js";
 import type { ReportV1 } from "../src/schema.js";
 import type { PiUsageSummary } from "../src/usage.js";
+import { jsonSchema } from "../src/schema.js";
 
 type Reply = ({ tool: string; args: unknown } | { text: string; finish?: string }) & { usage?: Record<string, unknown> | null };
 async function fixture(run: (context: { root: string; report: ReportV1; mock: (reply: (body: any, index: number) => Reply | Promise<Reply>) => Promise<{ provider: PiProvider; calls: any[]; profile: PiProfile }> }) => Promise<void>) {
@@ -55,6 +57,39 @@ function send(response: ServerResponse, reply: Reply) {
   response.end("data: [DONE]\n\n");
 }
 const smallSchema = { type: "object", properties: { ok: { type: "boolean" } }, required: ["ok"], additionalProperties: false };
+
+test("Pi sends strict tool declarations and decodes optional nulls before SDK tool validation", async () => fixture(async ({ mock }) => {
+  const toolSchema = z.object({ query: z.string(), filter: z.string().optional(), nested: z.object({ label: z.string().optional() }).strict() }).strict();
+  const resultSchema = z.object({ ok: z.boolean(), concepts: z.array(z.string()).optional(), requiredNullable: z.string().nullable() }).strict();
+  const { provider, calls } = await mock((body, index) => {
+    for (const { function: tool } of body.tools) {
+      assert.deepEqual(tool.parameters.required, Object.keys(tool.parameters.properties));
+      assert.equal(tool.parameters.additionalProperties, false);
+    }
+    if (!index) return { tool: "inspect_concept", args: { query: "PPO", filter: null, nested: { label: null } } };
+    const data = body.messages.findLast((message: any) => message.role === "tool");
+    assert.ok(JSON.stringify(data).includes("inspected"), JSON.stringify(data));
+    return { tool: "submit_result", args: { ok: true, concepts: null, requiredNullable: null } };
+  });
+  let inspected = false;
+  const result = await provider.complete({ prompt: "Inspect and submit", schema: jsonSchema(resultSchema), tools: [{
+    name: "inspect_concept", description: "Fixture inspection", parameters: jsonSchema(toolSchema),
+    async execute(args) {
+      assert.deepEqual(toolSchema.parse(args), { query: "PPO", nested: {} });
+      inspected = true; return { data: { inspected: true } };
+    },
+  }], acceptCandidate: value => ({ value: resultSchema.parse(value), errors: [] }) });
+  assert.equal(inspected, true); assert.equal(calls.length, 2);
+  assert.deepEqual(JSON.parse(result.text), { ok: true, requiredNullable: null });
+}));
+
+test("Pi plain JSON completion uses the same optional-null decoding as submit_result", async () => fixture(async ({ mock }) => {
+  const schema = z.object({ ok: z.boolean(), concepts: z.array(z.string()).optional() }).strict();
+  const { provider, calls } = await mock(() => ({ text: JSON.stringify({ ok: true, concepts: null }) }));
+  const result = await provider.complete({ prompt: "Return the fixture result", schema: jsonSchema(schema),
+    acceptCandidate: value => ({ value: schema.parse(value), errors: [] }) });
+  assert.deepEqual(JSON.parse(result.text), { ok: true }); assert.equal(calls.length, 1);
+}));
 
 test("Pi records actual input/output and cache usage across tool turns without counting reasoning twice", async () => fixture(async ({ root, mock }) => {
   const records = [

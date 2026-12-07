@@ -35,6 +35,45 @@ export function layoutLineage(overview: Overview, availableWidth = Infinity, exp
   const visible = new Set(nodes.map(node => node.id));
   const edges = overview.edges.filter(edge => visible.has(edge.from) && visible.has(edge.to));
   const layout = layoutDiagram(overviewDiagram({ ...overview, nodes, edges }), availableWidth, "compact");
+  if (overview.domains?.length) {
+    // Put different areas around the shared work, so one area's enclosure does not
+    // simply cover every unrelated node in a topological column.
+    const width = 148, height = Math.max(88, layout.nodeHeight), focus = nodes.find(node => node.role === "focus")!;
+    const others = nodes.filter(node => node !== focus), angles = new Map<string, number>();
+    const direct = others.filter(node => distances.get(node.id) === 1);
+    const groups = overview.domains.map(domain => direct.filter(node => node.domainIds?.[0] === domain.id));
+    const unassigned = direct.filter(node => !node.domainIds?.length);
+    const sectors = [...groups.filter(group => group.length), ...(unassigned.length ? [unassigned] : [])];
+    sectors.forEach((group, index) => group.forEach((node, item) => {
+      const sector = 360 / sectors.length, spread = group.length > 1 ? Math.min(sector - 12, 70) : 0;
+      angles.set(node.id, (-150 + index * sector + (item / Math.max(1, group.length - 1) - .5) * spread) * Math.PI / 180);
+    }));
+    for (const node of others.filter(node => (distances.get(node.id) ?? 0) > 1).sort((a, b) => distances.get(a.id)! - distances.get(b.id)!)) {
+      const edge = overview.edges.find(edge => (edge.from === node.id && distances.get(edge.to) === distances.get(node.id)! - 1) || (edge.to === node.id && distances.get(edge.from) === distances.get(node.id)! - 1));
+      const parent = edge?.from === node.id ? edge.to : edge?.from;
+      angles.set(node.id, angles.get(parent ?? "") ?? 0);
+    }
+    let radius = 190;
+    const place = () => nodes.map(node => {
+      const distance = distances.get(node.id) ?? 0, angle = angles.get(node.id) ?? 0;
+      const r = distance ? radius + (distance - 1) * (Math.max(width, height) + 35) : 0;
+      return { node: { id: node.id, label: node.term, detail: node.summary, evidenceIds: node.evidenceIds }, x: Math.cos(angle) * r, y: Math.sin(angle) * r };
+    });
+    let positions = place();
+    for (let attempt = 0; attempt < 30 && positions.some((a, i) => positions.slice(i + 1).some(b => Math.abs(a.x - b.x) < width + 12 && Math.abs(a.y - b.y) < height + 12)); attempt++) { radius += 24; positions = place(); }
+    const left = Math.min(...positions.map(node => node.x)) - 20, top = Math.min(...positions.map(node => node.y)) - 20;
+    positions = positions.map(node => ({ ...node, x: node.x - left, y: node.y - top }));
+    layout.nodes = positions; layout.nodeWidth = width; layout.nodeHeight = height;
+    layout.width = Math.max(...positions.map(node => node.x + width)) + 20;
+    layout.height = Math.max(...positions.map(node => node.y + height)) + 20;
+    layout.edges = overviewDiagram({ ...overview, nodes, edges }).edges.map(edge => {
+      const from = positions.find(node => node.node.id === edge.from)!, to = positions.find(node => node.node.id === edge.to)!;
+      const dx = to.x - from.x, dy = to.y - from.y, scale = Math.min(width / 2 / Math.max(Math.abs(dx), 1), height / 2 / Math.max(Math.abs(dy), 1));
+      const x1 = from.x + width / 2 + dx * scale, y1 = from.y + height / 2 + dy * scale;
+      const x2 = to.x + width / 2 - dx * scale, y2 = to.y + height / 2 - dy * scale;
+      return { edge, path: Math.abs(dx) >= Math.abs(dy) ? `M ${x1} ${y1} C ${(x1 + x2) / 2} ${y1}, ${(x1 + x2) / 2} ${y2}, ${x2} ${y2}` : `M ${x1} ${y1} C ${x1} ${(y1 + y2) / 2}, ${x2} ${(y1 + y2) / 2}, ${x2} ${y2}` };
+    });
+  }
   const regions = (overview.domains ?? []).flatMap((domain, index) => {
     const members = new Set(domainMembers(overview, domain.id)), positions = layout.nodes.filter(node => members.has(node.node.id));
     if (!positions.length) return [];
