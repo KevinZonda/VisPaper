@@ -122,6 +122,8 @@ Report v2 的可选 `background` 包含概念卡片和实际引用过的原论�
 
 `vispaper web` 是本地工作区入口，复用同一生成 Agent 与浏览器配对流程，默认直接打开包内 Viewer 并进入书架，跳过线上可用性检查。`--no-open` 保留服务、只打印链接，`--viewer` 可显式选择其他部署。`bridge` 保留默认连接线上 Viewer 的行为；`view` 保留只读模式。
 
+持有队列锁的生成服务在状态目录写入 mode 0600 的 bridge.json，保存与该锁 owner 绑定的本机配对信息及配置摘要。web.ts 在重复启动遇到 WorkspaceInUseError 时，通过 bridge-discovery.ts 检查锁 owner、loopback 地址及带令牌的会话探测，再打开现有实例；并发首次启动可等待配对信息发布。复用不会关闭原服务，也不再持有第二份队列锁；不同配置、显式端口、输出目录或 Viewer 来源不静默替换。报告导入、目录导入和显式并发调整仍可应用于现有服务。服务退出时先在持锁期间清理自己的配对信息，再释放队列锁，避免删除后续实例的信息；旧锁或旧配对文件不能用于连接其他进程。
+
 本地 `/viewer/connection.json` 仅接受 Host 匹配、Sec-Fetch-Site 为 same-origin、Sec-Fetch-Dest 为 empty 且 Origin 不冲突的 GET fetch，返回当前进程的连接信息，响应禁止缓存并限制为同源资源。跨站、同站不同源、页面导航和缺少 Fetch Metadata 的请求均被拒绝；业务 API 的鉴权保持不变。Viewer 在没有配对 fragment 时从该接口恢复本机连接，不保存浏览器凭证。`viewer-location.ts` 在 URL 查询参数中记录当前书架 ID 或工作区标签；刷新后重新读取便携快照并恢复阅读位置，不重新创建任务。章节 hash 变化只作阅读导航，不触发重新连接。
 
 ## 00 作者与知识脉络

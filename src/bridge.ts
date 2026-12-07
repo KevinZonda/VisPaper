@@ -247,8 +247,12 @@ export async function startBridge(options: BridgeOptions) {
     close(): Promise<void> {
       if (shutdown) return shutdown; closing = true;
       shutdown = (async () => {
-        try { await queue.close(); await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve())); }
-        finally { if (discoveryOwner) await forgetBridge(directory, discoveryOwner); }
+        // Remove pairing data while this process still owns the queue lock.
+        try { if (discoveryOwner) await forgetBridge(directory, discoveryOwner); }
+        finally {
+          try { await queue.close(); }
+          finally { await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve())); }
+        }
       })();
       return shutdown;
     } };

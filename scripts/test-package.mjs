@@ -474,6 +474,9 @@ try {
     assert.ok((await api("reports/initial")).ok);
   });
   await withBridge(cli, ["web", "--config", named, "--out", join(work, "bridge jobs")], async (bridge, api) => {
+    const reused = JSON.parse(await run(cli, ["web", "--config", named, "--out", join(work, "bridge jobs"), "--no-open", "--json"]));
+    assert.equal(reused.reused, true);
+    assert.equal(reused.endpoint, bridge.endpoint);
     assert.equal(bridge.url, bridge.localUrl);
     assert.equal(new URL(bridge.url).origin, bridge.endpoint);
     assert.ok((await (await fetch(bridge.url)).text()).includes('id="workspace-panel"'));
