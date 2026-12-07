@@ -7,7 +7,7 @@ export function captureReadingPosition(root: HTMLElement): ReadingPosition {
   const blocks = [...section.querySelectorAll<HTMLElement>(".content-block,.visual")];
   const block = blocks.filter(block => block.getBoundingClientRect().height > 0 && block.getBoundingClientRect().top <= 110).at(-1);
   const anchor = section.id || "orientation", target = block ?? section;
-  const label = (section.querySelector(".section-kicker")?.textContent ?? section.querySelector("h2")?.textContent ?? anchor).replace(/\s+/g, " ").trim().slice(0, 240);
+  const label = (section.querySelector(".section-kicker")?.textContent ?? section.querySelector("h2,h3")?.textContent ?? anchor).replace(/\s+/g, " ").trim().slice(0, 240);
   const max = document.documentElement.scrollHeight - innerHeight;
   return { anchor, label, ...(block ? { blockIndex: blocks.indexOf(block) } : {}),
     offset: Math.round(target.getBoundingClientRect().top), progress: Math.min(1, Math.max(0, max > 0 ? scrollY / max : 0)) };

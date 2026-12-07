@@ -63,7 +63,7 @@ export function mountWorkspace(api: WorkspaceAPI, open: (id: string, label: stri
   const actions = {
     show, close: () => hide(true),
     search(query: string): void {
-      patch({ query }); clearTimeout(timer); timer = setTimeout(() => void refresh(), 180);
+      request++; patch({ query }); clearTimeout(timer); timer = setTimeout(() => void refresh(), 180);
     },
     openBook(id: string): void {
       const label = state.entries.find(entry => entry.id === id)?.title ?? "本地解读", current = epoch;

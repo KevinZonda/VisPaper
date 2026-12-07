@@ -28,6 +28,7 @@ export function mountMethod(container: HTMLElement, language: "zh" | "en"): () =
     else if (target.hasAttribute("data-method-next")) selected = Math.min(panels.length - 1, selected + 1);
     else all = !all;
     update();
+    if (!target.hasAttribute("data-method-all")) panels[selected]!.scrollIntoView({ behavior: "instant", block: "start" });
   }, { signal: controller.signal });
   container.addEventListener("vispaper-reveal-method", event => reveal((event as CustomEvent<string>).detail), { signal: controller.signal });
   const fromHash = (): void => { reveal(location.hash.slice(1)); };
