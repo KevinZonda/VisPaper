@@ -5,6 +5,7 @@ import type { Labels } from "../report-labels.js";
 
 type InlineProps = HTMLAttributes<HTMLElement> & {
   text: string;
+  scope?: "col" | "row" | "colgroup" | "rowgroup";
   as?: "span" | "p" | "h1" | "h2" | "h3" | "h4" | "strong" | "td" | "th";
 };
 
