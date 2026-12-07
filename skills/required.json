@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "policy": "POLICY.md",
+  "skills": [
+    {
+      "name": "shuorenhua",
+      "languages": ["zh", "en"],
+      "path": "shuorenhua/SKILL.md",
+      "source": "https://github.com/MrGeDiao/shuorenhua",
+      "revision": "4eb81b4c0b74fbfe3017ab6b471d200022bf4c82"
+    },
+    {
+      "name": "anti-defensive-writing",
+      "languages": ["zh"],
+      "path": "anti-defensive-writing/SKILL.md",
+      "source": "https://github.com/Adkid-Zephyr/anti-defensive-writing-Skill",
+      "revision": "e65bd9d8bf8ed8b9af809e5aff8237d76370876d"
+    },
+    {
+      "name": "anti-defensive-writing-en",
+      "languages": ["en"],
+      "path": "anti-defensive-writing-en/SKILL.md",
+      "source": "https://github.com/Adkid-Zephyr/anti-defensive-writing-Skill",
+      "revision": "e65bd9d8bf8ed8b9af809e5aff8237d76370876d"
+    }
+  ]
+}

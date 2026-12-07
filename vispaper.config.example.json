@@ -1,0 +1,14 @@
+{
+  "defaultProvider": "kimi",
+  "reader": {
+    "audience": "了解基础机器学习，希望理解论文创新与证据的读者",
+    "minutes": 12,
+    "language": "zh"
+  },
+  "providers": {
+    "kimi": { "command": "kimi", "timeoutMs": 600000 },
+    "mcode": { "command": "mcode", "timeoutMs": 600000 },
+    "codex": { "command": "codex", "timeoutMs": 600000 }
+  },
+  "stages": {}
+}
