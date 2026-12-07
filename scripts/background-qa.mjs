@@ -87,7 +87,7 @@ try {
   assert.ok(await evaluate('return document.querySelector(".reading-context").textContent.includes("窗口检索");'));
   await click("← 返回上篇论文");
   await waitFor(`return document.querySelector("#reader-root h1")?.textContent===${JSON.stringify(parent.narrative.title)};`, "parent navigation");
-  await waitFor(`return Math.abs(document.querySelector("#method").getBoundingClientRect().top-${parentMethodTop})<10;`, "reading position restored");
+  await waitFor(`return Math.abs(document.querySelector("#method").getBoundingClientRect().top-(${parentMethodTop}))<10;`, "reading position restored");
   await click("窗口方法"); await click("解读原论文");
   await waitFor('return document.querySelector("[data-explain-concept=windowed-retrieval]").textContent.includes("打开原论文解读");', "cached child ready");
   assert.equal(executions, 2, "Completed child is reused; cancelled run is not cached");

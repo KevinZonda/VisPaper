@@ -1,4 +1,5 @@
-import { build } from "vite";
+import { build, createLogger } from "vite";
+import { Console } from "node:console";
 import { mkdir, mkdtemp, copyFile, readFile, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -6,7 +7,9 @@ import { createComponentsDemo } from "../src/components-demo.js";
 
 const output = resolve("dist/viewer");
 await mkdir(output, { recursive: true });
-await build();
+// Keep npm pack --json machine-readable while retaining build diagnostics.
+await build({ logLevel: "warn", customLogger: createLogger("warn", { allowClearScreen: false,
+  console: new Console({ stdout: process.stderr, stderr: process.stderr }) }) });
 // Keep the packaged localhost routes and hosted paths identical.
 const nested = join(output, "viewer", "index.html");
 let html = (await readFile(nested, "utf8")).replace(/(\b(?:src|href)=["'])\.\.\//g, "$1./");
