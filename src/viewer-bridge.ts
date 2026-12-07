@@ -2,6 +2,7 @@ import { parseConnection, type BridgeConnection, type BridgeJob, type BridgeSess
 import type { Report } from "./schema.js";
 import type { Concept } from "./background-schema.js";
 import { mountWorkspace } from "./viewer-workspace.js";
+import { readViewerLocation } from "./viewer-location.js";
 
 type OpenReport = (read: () => Promise<string>, label: string, libraryId?: string) => Promise<boolean>;
 export function mountBridge(openReport: OpenReport) {
@@ -18,6 +19,7 @@ export function mountBridge(openReport: OpenReport) {
   const file = document.querySelector<HTMLInputElement>("#paper-file")!;
   let connection: BridgeConnection | undefined, generate = false, epoch = 0, job: string | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined, pollRequest = 0;
+  const trackedBooks = new WeakMap<Report, { connection: BridgeConnection; id: string }>();
   async function api(path: string, init: RequestInit = {}, selected = connection): Promise<Response> {
     if (!selected) throw new Error("请先连接本机 CLI。");
     let response: Response;
@@ -54,6 +56,7 @@ export function mountBridge(openReport: OpenReport) {
     }
   }
   async function connect(next: BridgeConnection): Promise<void> {
+    const destination = readViewerLocation(location.search);
     epoch++; clearTimeout(timer); job = undefined; connection = next; generate = false;
     connectForm.hidden = false; form.hidden = true;
     document.dispatchEvent(new CustomEvent("vispaper-connection", { detail: false }));
@@ -73,7 +76,10 @@ export function mountBridge(openReport: OpenReport) {
       document.dispatchEvent(new CustomEvent("vispaper-connection", { detail: true }));
       if (next.report) {
         if (await openReport(async () => (await api(`reports/${next.report}`)).text(), "本机解读", session.initialLibraryId)) { panel.open = false; workspace.hide(); }
-      } else { panel.open = false; workspace.show("library"); }
+      } else if (destination.book) {
+        panel.open = false;
+        if (!await openReport(async () => (await api(`library/${destination.book}/report`)).text(), "上次阅读的解读", destination.book)) workspace.show("library");
+      } else { panel.open = false; workspace.show(destination.tab ?? "library"); }
       timer = setTimeout(() => void poll(current), 1000);
     } catch (error) {
       if (current !== epoch) return;
@@ -83,7 +89,7 @@ export function mountBridge(openReport: OpenReport) {
   }
   connectForm.addEventListener("submit", event => {
     event.preventDefault();
-    try { const parsed = parseConnection(new URL(connectInput.value).hash); if (!parsed) throw new Error("请粘贴 vispaper bridge 输出的完整 Viewer 链接。"); connectInput.value = ""; void connect(parsed); }
+    try { const parsed = parseConnection(new URL(connectInput.value).hash); if (!parsed) throw new Error("请粘贴 vispaper web 或 vispaper bridge 输出的完整 Viewer 链接。"); connectInput.value = ""; void connect(parsed); }
     catch (error) { message.textContent = String(error); }
   });
   form.addEventListener("submit", event => {
@@ -110,13 +116,29 @@ export function mountBridge(openReport: OpenReport) {
     })();
   });
   cancel.addEventListener("click", () => { if (job) void api(`jobs/${job}`, { method: "DELETE" }).catch(error => { message.textContent = String(error); }); });
-  function connectFromHash(): void {
+  function connectFromHash(): boolean {
     try {
       const initial = parseConnection(location.hash);
-      if (initial) { history.replaceState(null, "", location.pathname + location.search); void connect(initial); }
-    } catch (error) { history.replaceState(null, "", location.pathname + location.search); panel.open = true; message.textContent = String(error); }
+      if (initial) { history.replaceState(null, "", location.pathname + location.search); void connect(initial); return true; }
+    } catch (error) { history.replaceState(null, "", location.pathname + location.search); panel.open = true; message.textContent = String(error); return true; }
+    return false;
   }
-  window.addEventListener("hashchange", connectFromHash); connectFromHash();
+  async function connectLocal(): Promise<void> {
+    if (location.protocol !== "http:" || location.hostname !== "127.0.0.1" || location.pathname !== "/viewer/") return;
+    const current = epoch;
+    try {
+      const response = await fetch(new URL("connection.json", location.href), { credentials: "omit", cache: "no-store", signal: AbortSignal.timeout(5000) });
+      if (!response.ok) return;
+      const value = await response.json() as BridgeConnection;
+      const initial = parseConnection(new URLSearchParams({ bridge: value.endpoint, token: value.token, ...(value.report ? { report: value.report } : {}) }).toString());
+      if (!initial || initial.endpoint !== location.origin || current !== epoch) return;
+      const destination = readViewerLocation(location.search);
+      if (destination.book || destination.tab) delete initial.report;
+      await connect(initial);
+    } catch { /* A standalone static Viewer has no local connection endpoint. */ }
+  }
+  window.addEventListener("hashchange", connectFromHash);
+  if (!connectFromHash()) void connectLocal();
   return {
     hideWorkspace: workspace.hide,
     canGenerate: () => !!connection && generate,
@@ -129,6 +151,7 @@ export function mountBridge(openReport: OpenReport) {
           : await (await api("library", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(report) }, selected)).json() as LibraryEntry;
         const opened = await (await api(`library/${entry.id}/reading`, { method: "POST", headers: { "Content-Type": "application/json" }, body: '{"opened":true}' }, selected)).json() as LibraryEntry;
         if (connection !== selected) return;
+        trackedBooks.set(report, { connection: selected, id: entry.id });
         void workspace.refresh(); return opened;
       } catch (error) { message.textContent = `解读可继续阅读；书架记录暂未保存：${String(error)}`; }
     },
@@ -136,6 +159,35 @@ export function mountBridge(openReport: OpenReport) {
       if (!connection || !connectForm.hidden) return;
       const entry = await (await api(`library/${id}/reading`, { method: "POST", keepalive, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ position, ...(completed !== undefined ? { completed } : {}) }) })).json() as LibraryEntry;
       return entry;
+    },
+    async enrich(report: Report, index: number, progress: (text: string) => void, signal: AbortSignal): Promise<string> {
+      if (!connection || !generate) throw new Error("请先连接本机 Agent。");
+      const selected = connection, current = epoch;
+      let id: string | undefined;
+      const cancelTask = (): void => { if (id) void api(`jobs/${id}`, { method: "DELETE" }, selected).catch(() => {}); };
+      const check = (): void => {
+        if (signal.aborted || current !== epoch) { cancelTask(); signal.throwIfAborted(); throw new Error("本机连接已更换。"); }
+      };
+      signal.addEventListener("abort", cancelTask, { once: true });
+      try {
+        check();
+        let entry = trackedBooks.get(report);
+        if (!entry || entry.connection !== selected) {
+          const saved = await (await api("library", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(report) }, selected)).json() as LibraryEntry;
+          check(); entry = { connection: selected, id: saved.id }; trackedBooks.set(report, entry);
+        }
+        let result = await (await api("prerequisites", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ libraryId: entry.id, index }) }, selected)).json() as BridgeJob;
+        id = result.id; check();
+        while (result.status === "running" || result.status === "queued") {
+          progress(result.status === "queued" ? `正在排队${result.position ? `，位置 ${result.position}` : ""}…` : result.logs.at(-1) ?? "正在补充解释…");
+          await new Promise(resolve => setTimeout(resolve, 1200)); check();
+          result = await (await api(`jobs/${id}`, {}, selected)).json() as BridgeJob;
+        }
+        check();
+        if (result.status !== "complete") throw new Error(result.status === "cancelled" ? "任务已取消。" : result.error ?? "补充解释失败。");
+        const text = await (await api(`reports/${id}`, {}, selected)).text(); check();
+        void workspace.refresh(); return text;
+      } finally { signal.removeEventListener("abort", cancelTask); }
     },
     async explain(report: Report, concept: Concept, progress: (text: string) => void, signal: AbortSignal): Promise<string> {
       if (!connection || !generate) throw new Error("请先连接本机 Agent。");

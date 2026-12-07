@@ -35,7 +35,12 @@ export function validateBackground(background: Background, analysis: Analysis, s
     if (item.pages.reduce((size, page) => size + page.text.length, 0) > 400000) errors.push(`${item.id}: background source exceeds text limit`);
   }
   errors.push(...validateConceptPlans(background.concepts, analysis, source));
+  const prerequisites = new Set<number>();
   for (const concept of background.concepts) {
+    if (concept.prerequisiteIndex !== undefined) {
+      if (concept.prerequisiteIndex >= analysis.prerequisites.length || prerequisites.has(concept.prerequisiteIndex)) errors.push(`Concept ${concept.id}: invalid or duplicate prerequisite index`);
+      prerequisites.add(concept.prerequisiteIndex);
+    }
     for (const support of concept.support) {
       const pages = support.sourceId === "paper" ? source.pages : background.sources.find(item => item.id === support.sourceId)?.pages;
       const page = pages?.find(page => page.number === support.page);

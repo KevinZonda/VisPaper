@@ -53,7 +53,7 @@ function run(command, args, cwd = work) {
 let server;
 let piServer;
 async function withBridge(cli, args, check) {
-  const child = spawn(cli, [...args, "--local", "--no-open", "--json"], {
+  const child = spawn(cli, [...args, ...(args[0] === "web" ? [] : ["--local"]), "--no-open", "--json"], {
     cwd: work, env: childEnvironment, stdio: ["ignore", "pipe", "pipe"],
   });
   const closed = new Promise(resolve => child.once("close", resolve));
@@ -473,7 +473,10 @@ try {
   await withBridge(cli, ["demo", "--teaching", "--open", "--out", join(work, "open teaching")], async (_, api) => {
     assert.ok((await api("reports/initial")).ok);
   });
-  await withBridge(cli, ["bridge", "--config", named, "--out", join(work, "bridge jobs")], async (_, api) => {
+  await withBridge(cli, ["web", "--config", named, "--out", join(work, "bridge jobs")], async (bridge, api) => {
+    assert.equal(bridge.url, bridge.localUrl);
+    assert.equal(new URL(bridge.url).origin, bridge.endpoint);
+    assert.ok((await (await fetch(bridge.url)).text()).includes('id="workspace-panel"'));
     assert.equal((await (await api("session")).json()).generate, true);
     const submitted = await api("jobs?minutes=9&language=zh", { method: "POST", headers: { "Content-Type": "application/pdf" },
       body: await readFile(join(installed, "tests/fixtures/teaching-paper.pdf")) });
@@ -482,7 +485,7 @@ try {
     let job;
     for (let attempt = 0; attempt < 100; attempt++) {
       job = await (await api(`jobs/${id}`)).json();
-      if (job.status !== "running") break;
+      if (!["queued", "running"].includes(job.status)) break;
       await new Promise(resolve => setTimeout(resolve, 100));
     }
     assert.equal(job.status, "complete", job.error);
@@ -550,7 +553,7 @@ try {
   assert.equal(recheckedState.operation, "review"); assert.equal(recheckedState.agent.steps, 1);
   await assert.rejects(run(cli, ["review", join(demo.output, "report.json"), "--reviewer", "none"]), /requires a reviewer/);
   console.log(
-    "PASS: installed CLI, exports, stage routing, handoff, bridge PDF generation, embedded Pi review/repair loop, and re-review without regeneration.",
+    "PASS: installed CLI, exports, stage routing, handoff, local web workspace, bridge PDF generation, embedded Pi review/repair loop, and re-review without regeneration.",
   );
   console.log(
     "Model calls used deterministic fixtures; no live AI request was made.",

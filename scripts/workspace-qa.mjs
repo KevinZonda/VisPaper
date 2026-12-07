@@ -113,8 +113,23 @@ try {
   assert.equal(calls, callsBefore);
   const record = (await library.list("", true)).find(entry => entry.id === bookId);
   assert.equal(record.position.anchor, "method"); assert.equal(record.completed, true);
+  await call("navigate", { url: `${bridge.endpoint}/viewer/` });
+  await wait(() => evaluate('return document.querySelectorAll("[data-library-id]").length===5;'), "bare local URL reconnects");
+  await call("click", { selector: `[data-library-id="${bookId}"] [data-book-id]` });
+  await wait(() => evaluate(`return !document.querySelector("#reader-root").hidden && new URLSearchParams(location.search).get("book")==="${bookId}" && document.querySelector("#method").getBoundingClientRect().top<0;`), "book route and restored position");
+  const positionBeforeReload = await evaluate('return document.querySelector("#method").getBoundingClientRect().top;');
+  await call("cdp", { method: "Page.reload", params: {} });
+  await wait(() => evaluate(`return document.querySelector("#reader-root")?.hidden===false && document.querySelector("[data-toggle-read]")?.hidden===false && Math.abs(document.querySelector("#method").getBoundingClientRect().top-(${positionBeforeReload}))<20;`), "refresh restores the same paper and position");
+  await click("Library"); await tab("任务队列");
+  await call("cdp", { method: "Page.reload", params: {} });
+  await wait(() => evaluate('return document.querySelector("[data-workspace-tab=queue]")?.getAttribute("aria-selected")==="true" && document.querySelectorAll(".task-complete").length===3;'), "refresh restores queue");
+  await tab("最近阅读");
+  await call("cdp", { method: "Page.reload", params: {} });
+  await wait(() => evaluate('return document.querySelector("[data-workspace-tab=recent]")?.getAttribute("aria-selected")==="true" && document.querySelectorAll("[data-library-id]").length===1;'), "refresh restores recent reading");
+  assert.equal(calls, callsBefore, "Refreshing must not restart generation");
   const result = { passed: true, peakConcurrency: peak, queuedJobs: 3, executions: calls, individualCancel: true, retry: true,
-    search: true, readingPosition: record.position.anchor, manualRead: true, restartRecovery: true, libraryEntries: (await library.list()).length, mobileOverflow: false };
+    search: true, readingPosition: record.position.anchor, manualRead: true, restartRecovery: true, libraryEntries: (await library.list()).length, mobileOverflow: false,
+    refresh: { bareUrl: true, reader: true, queue: true, recent: true } };
   await writeFile(join(output, "checks.json"), JSON.stringify(result, null, 2)); console.log(JSON.stringify(result));
 } catch (error) {
   console.error(JSON.stringify({ error: String(error), entries: (await library.list()).map(entry => ({ title: entry.title, position: entry.position })), page: await evaluate('return {scrollY,errors:window.__workspaceErrors,status:document.querySelector("#import-status").textContent,readingCalls:window.__readingCalls};') }));

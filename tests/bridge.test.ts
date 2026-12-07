@@ -80,6 +80,23 @@ test("bridge protects data with origin, token and host checks; read mode cannot 
   assert.equal(local.status, 200);
 }));
 
+test("local Viewer can reconnect without a fragment while cross-site pages cannot retrieve pairing credentials", async () => fixture(async ({ root, start }) => {
+  const bridge = await start({ report: join(root, "report/report.json") });
+  const url = `${bridge.endpoint}/viewer/connection.json`;
+  const headers = { "Sec-Fetch-Site": "same-origin", "Sec-Fetch-Dest": "empty" };
+  const response = await fetch(url, { headers });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { endpoint: bridge.endpoint, token: bridge.token, report: "initial" });
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  assert.equal(response.headers.get("cross-origin-resource-policy"), "same-origin");
+  assert.equal(response.headers.get("access-control-allow-origin"), null);
+  for (const bad of [{}, { ...headers, "Sec-Fetch-Site": "cross-site" }, { ...headers, "Sec-Fetch-Site": "same-site" },
+    { ...headers, "Sec-Fetch-Dest": "document" }, { ...headers, Origin: origin }, { ...headers, Origin: "https://hostile.test" }]) {
+    const rejected = await fetch(url, { headers: bad });
+    assert.equal(rejected.status, 403); assert.equal((await rejected.text()).includes(bridge.token), false);
+  }
+}));
+
 test("URL and PDF jobs preserve reader settings, expose progress, and return portable results", async () => fixture(async ({ portable, start }) => {
   const received: { input: string; minutes: number; language: string; pdf?: Buffer }[] = [];
   const bridge = await start({ generate: true, execute: async task => {

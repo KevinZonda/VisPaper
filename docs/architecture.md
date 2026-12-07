@@ -96,6 +96,12 @@ ACP 可以统一外部 agent 会话，但仍需处理能力差异、认证和权
 
 Report v2 的可选 `background` 包含概念卡片和实际引用过的原论文页面文本，不嵌入外部页面图片。原六段结构与 v1 导入保持兼容。`background-html.ts` 和 `concept-reader.ts` 提供概念列表、正文术语标记、键盘可操作的侧栏/移动端底部对话框，以及出处展开。匹配不改写数据，也不进入公式、代码、引文或已有交互控件。
 
+前置知识列表也使用术语标记，未收录条目打开补充面板。`POST /v1/prerequisites` 只接受已入库的 `libraryId` 与 0–7 的 `index`；读取书架快照中的原始条目，不接受浏览器指定提示词、路径或下载地址。任务负载持久化选中的书与条目，去重键包含操作版本及连接配置；沿用任务队列、鉴权、取消与 provider 并发限制。
+
+`enrich.ts` 为一条背景依次规划、核对参考文献、生成和独立审查。所有模型阶段使用必需 skills、同一个 AgentRun 与 Pi 统计。引用必须来自当前论文的连续原文，外部定位沿用严格标题匹配的 arXiv 解析。卡片引文和本文关系单独校验；阻断项在 maxRevisions 和共享预算内修正，逐次原始判断保存在 `.reviews/<runId>/`，未阻断建议写入卡片 reviewNotes。通过后，`prerequisites.ts` 合并唯一 prerequisiteIndex，重排外部 source ID，并校验合并结果。总量上限为初始 6 张加按需 8 张卡片、6 篇外部论文。
+
+`LocalLibrary.enrich` 持锁读取最新快照再合并，避免并发任务覆盖各自卡片；同一书籍 ID、阅读记录与完成状态保留，重新导入原报告也不会覆盖已补充的内容。Viewer 只增加卡片和术语标记，关闭面板时恢复锚点与焦点；下载数据、父报告快照同步更新，原论文往返使用原书籍 ID。离线文件能查看已有卡片，只有连接可生成的 Agent 才可补充。
+
 只有明确点击原论文解读按钮，Viewer 才经现有桥接提交任务。`readingContext` 记录父论文标题、SHA-256 和进入的概念。桥接通过持久化队列复用相同论文版本、读者与连接配置的已完成结果，同时兼容旧输出目录中的 `.library/` 缓存。完成任务不会切走当前论文，再次点击才打开结果。Viewer 内存中保存最近三层父报告与阅读位置，切换报告仍清理图表、观察器与事件。静态和离线阅读不依赖桥接；生成任务需要本机服务。
 
 ## 本地书架与持久化调度
@@ -111,6 +117,10 @@ Report v2 的可选 `background` 包含概念卡片和实际引用过的原论�
 `provider-limiter.ts` 在多个论文任务间按连接名称共享模型调用额度；`queue.providerConcurrency` 单独限制指定连接，否则随总并行数调整。入队时固定配置，后续编辑配置文件不会改变已有任务；凭证在实际调用时从指定环境变量或文件读取。公共任务响应不包含内部路径、执行命令或完整配置。
 
 `bridge.ts` 通过协议 2 暴露 library、reading、queue 与 jobs API，延续逐次启动令牌、loopback Host 和 Viewer Origin 检查。`viewer-workspace.ts` 显示书架、最近阅读、队列和逐项操作；`viewer-bridge.ts` 支持多链接或多 PDF 入队并轮询状态。完成任务只更新书架，不自动导航。线上 Viewer 的兼容标记不匹配时，CLI 使用包内页面。状态目录默认为 XDG_DATA_HOME/vispaper 或 ~/.local/share/vispaper，可用 VISPAPER_STATE_DIR / --state-dir 替换。
+
+`vispaper web` 是本地工作区入口，复用同一生成 Agent 与浏览器配对流程，默认直接打开包内 Viewer 并进入书架，跳过线上可用性检查。`--no-open` 保留服务、只打印链接，`--viewer` 可显式选择其他部署。`bridge` 保留默认连接线上 Viewer 的行为；`view` 保留只读模式。
+
+本地 `/viewer/connection.json` 仅接受 Host 匹配、Sec-Fetch-Site 为 same-origin、Sec-Fetch-Dest 为 empty 且 Origin 不冲突的 GET fetch，返回当前进程的连接信息，响应禁止缓存并限制为同源资源。跨站、同站不同源、页面导航和缺少 Fetch Metadata 的请求均被拒绝；业务 API 的鉴权保持不变。Viewer 在没有配对 fragment 时从该接口恢复本机连接，不保存浏览器凭证。`viewer-location.ts` 在 URL 查询参数中记录当前书架 ID 或工作区标签；刷新后重新读取便携快照并恢复阅读位置，不重新创建任务。章节 hash 变化只作阅读导航，不触发重新连接。
 
 ## 00 作者与知识脉络
 

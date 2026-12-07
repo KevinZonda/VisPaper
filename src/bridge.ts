@@ -15,6 +15,10 @@ import { readingContextSchema, type ReadingContext } from "./background-schema.j
 import { LocalLibrary } from "./library.js";
 import { TaskQueue } from "./task-queue.js";
 import { ProviderLimiter } from "./provider-limiter.js";
+import { enrichPrerequisite } from "./enrich.js";
+import { prerequisiteConcept } from "./prerequisites.js";
+import type { Background } from "./background-schema.js";
+import type { Report } from "./schema.js";
 
 const readerSchema = z.object({
   audience: z.string().trim().min(1).max(2000).optional(),
@@ -32,6 +36,7 @@ export interface BridgeTask {
 export interface BridgeOptions {
   config: Config; output: string; port?: number; viewer?: string; report?: string; generate?: boolean;
   execute?: (task: BridgeTask) => Promise<void>; cacheIdentity?: string;
+  enrich?: (task: BridgeTask, report: Report, index: number) => Promise<Background>;
   stateDirectory?: string; concurrency?: number; libraryRoots?: string[];
 }
 class HttpError extends Error { constructor(public status: number, message: string) { super(message); } }
@@ -62,6 +67,20 @@ export async function startBridge(options: BridgeOptions) {
   const queue = new TaskQueue(directory, async (payload, signal, log) => {
     await mkdir(payload.output, { recursive: true });
     const task: BridgeTask = { ...payload, signal, log };
+    if (payload.prerequisite) {
+      const { libraryId, index } = payload.prerequisite, report = await library.read(libraryId);
+      signal.throwIfAborted();
+      if (prerequisiteConcept(report, index)) return libraryId;
+      const connection = (name: string) => limiter.wrap(createAIProvider(getProfile(payload.config, name), name));
+      if (!options.enrich && !payload.config.pipeline.review) throw new Error("请先配置 review provider，补充解释需要事实审查。");
+      const background = options.enrich ? await options.enrich(task, report, index) : await enrichPrerequisite({
+        report, index, output: payload.output, signal, log, agent: payload.config.agent,
+        planner: connection(payload.config.pipeline.analysis), writer: connection(payload.config.pipeline.narrative),
+        reviewer: connection(payload.config.pipeline.review!),
+      });
+      signal.throwIfAborted(); await library.enrich(libraryId, background, index);
+      return libraryId;
+    }
     await (options.execute ? options.execute(task) : executeBridgeTask(payload.config, task, limiter));
     signal.throwIfAborted();
     const report = parseReport(JSON.parse(await readFile(join(payload.output, "report.portable.json"), "utf8")), true);
@@ -84,6 +103,14 @@ export async function startBridge(options: BridgeOptions) {
     try {
       if (request.headers.host !== new URL(endpoint).host) throw new HttpError(403, "Invalid host");
       const url = new URL(request.url ?? "/", endpoint);
+      if (url.pathname === "/viewer/connection.json" && request.method === "GET") {
+        // Only a fetch from this Agent's own page can bootstrap a connection.
+        if (request.headers["sec-fetch-site"] !== "same-origin" || request.headers["sec-fetch-dest"] !== "empty" ||
+          (request.headers.origin !== undefined && request.headers.origin !== endpoint)) throw new HttpError(403, "Same-origin viewer fetch required");
+        if (closing) throw new HttpError(503, "Agent 正在关闭");
+        response.setHeader("Cross-Origin-Resource-Policy", "same-origin");
+        json(response, 200, { endpoint, token, ...(options.report ? { report: "initial" } : {}) }); return;
+      }
       const assets: Record<string, [string, string]> = {
         "/viewer/": ["index.html", "text/html; charset=utf-8"], "/viewer/viewer.js": ["viewer.js", "text/javascript; charset=utf-8"],
         "/viewer/styles.css": ["styles.css", "text/css; charset=utf-8"], "/viewer/demo.json": ["demo.json", "application/json"],
@@ -153,7 +180,7 @@ export async function startBridge(options: BridgeOptions) {
         json(response, 202, await queue.cancel(match[2]!)); return;
       }
       if (url.pathname === "/v1/jobs" && request.method === "POST") {
-        if (!options.generate) throw new HttpError(403, "此连接只用于阅读；请运行 vispaper bridge 来生成论文讲解");
+        if (!options.generate) throw new HttpError(403, "此连接只用于阅读；请运行 vispaper web 来生成论文讲解");
         const id = randomUUID(), jobOutput = join(output, id);
         let input: string, identity: string, label: string, readingContext: ReadingContext | undefined;
         let reader: Config["reader"];
@@ -181,6 +208,19 @@ export async function startBridge(options: BridgeOptions) {
         }
         const job = await queue.enqueue(key, label, { input, output: jobOutput, reader, config: structuredClone(options.config), readingContext }, cachedId, id);
         if (job.id !== id || (job.reused && job.status === "complete")) await rm(jobOutput, { recursive: true, force: true });
+        json(response, job.reused && job.status === "complete" ? 200 : 202, job); return;
+      }
+      if (url.pathname === "/v1/prerequisites" && request.method === "POST") {
+        if (!options.generate) throw new HttpError(403, "此连接只用于阅读；请连接可生成内容的本机 Agent。");
+        const data = z.object({ libraryId: z.string().regex(/^[a-f0-9]{64}$/), index: z.number().int().min(0).max(7) }).strict()
+          .parse(JSON.parse((await body(request, 4096)).toString("utf8")));
+        const report = await library.read(data.libraryId), selected = report.analysis.prerequisites[data.index];
+        if (!selected) throw new HttpError(400, "知识点不存在");
+        const key = createHash("sha256").update(JSON.stringify({ operation: "prerequisite-v1", ...data,
+          pipeline: options.config.pipeline, providers: options.config.providers, overrides: options.cacheIdentity })).digest("hex");
+        const id = randomUUID(), cached = prerequisiteConcept(report, data.index) ? data.libraryId : undefined;
+        const job = await queue.enqueue(key, `${selected.slice(0, 100)} · 补充解释`, { input: `library:${data.libraryId}`,
+          output: join(output, id), reader: report.reader, config: structuredClone(options.config), prerequisite: data }, cached, id);
         json(response, job.reused && job.status === "complete" ? 200 : 202, job); return;
       }
       throw new HttpError(404, "Not found");

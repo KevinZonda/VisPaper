@@ -48,6 +48,7 @@ const help = `VisPaper — 本地论文 → 有出处的交互式 HTML
   vispaper render output/paper/report.json [--out directory]
   vispaper export output/paper/report.json [--out directory]
   vispaper view output/paper/report.json [--local]
+  vispaper web [--port 0] [--no-open]
   vispaper bridge [--local] [--port 0] [--no-open]
   vispaper library [report.json | output-directory] [--json]
   vispaper serve output/demo [--port 4173]
@@ -72,7 +73,7 @@ explain options:
   --open                       完成后打开 Viewer 并自动导入结果
   --viewer URL                 Viewer 地址，默认 https://papervis.kevinzonda.com/
   --local                      使用 CLI 自带的新版 Viewer
-  --no-open                    bridge/view 只打印连接链接，不启动浏览器
+  --no-open                    web/bridge/view 只打印连接链接，不启动浏览器
   --state-dir DIRECTORY        本地书架、阅读历史和队列的保存目录
   --library DIRECTORY          桥接启动时加入此目录中的报告，可重复指定
   --concurrency NUMBER         同时运行的论文任务数，1–8，默认 2
@@ -88,6 +89,7 @@ agent.mode=auto 时，选用 Pi 连接会启用审查修正循环；CLI 连接�
 扫描 PDF 需先做 OCR。
 HTML 内嵌脚本和页面图像，可离线打开。Ctrl+C 取消当前模型进程。
 export 将已有讲解导出为 report.portable.json，可直接拖入静态 Viewer。
+web 启动本地工作区并自动打开浏览器，可查询书架、阅读记录和创建任务。
 review 只复审已有候选；要求启用 reviewer，通过后导出，原始审查与门槛判断分别保留。
 `;
 
@@ -236,7 +238,8 @@ async function main(): Promise<void> {
         narrative: options(pipeline.narrative), review: pipeline.review === null ? null : options(pipeline.review, false) }),
     });
     let hostedReady = false;
-    if (!flags.local) {
+    const preferLocal = flags.local || (command === "web" && !flags.viewer);
+    if (!preferLocal) {
       try {
         const response = await fetch(new URL(bridge.url).origin + new URL(bridge.url).pathname,
           { signal: AbortSignal.timeout(3000), redirect: "error" });
@@ -245,7 +248,7 @@ async function main(): Promise<void> {
       if (!hostedReady) console.error("线上 Viewer 尚未更新或无法访问，已使用 CLI 自带的本机 Viewer。");
     }
     const url = hostedReady ? bridge.url : bridge.localUrl;
-    print(`Viewer: ${url}\n${hostedReady ? `本机 Viewer: ${bridge.localUrl}\n` : ""}桥接已启动；保持终端运行，Ctrl+C 断开连接。`,
+    print(`Viewer: ${url}\n${hostedReady ? `本机 Viewer: ${bridge.localUrl}\n` : ""}${command === "web" ? "本地工作区" : "桥接"}已启动；保持终端运行，Ctrl+C 断开连接。`,
       { url, localUrl: bridge.localUrl, hostedUrl: bridge.url, endpoint: bridge.endpoint, generate });
     const close = (): void => {
       process.removeListener("SIGINT", close); process.removeListener("SIGTERM", close);
@@ -261,9 +264,9 @@ async function main(): Promise<void> {
       } catch { console.error("无法自动打开浏览器，请打开上面的 Viewer 链接。"); }
     }
   };
-  if (command === "view" || command === "bridge") {
+  if (command === "view" || command === "bridge" || command === "web") {
     if (command === "view" && !positionals[1]) throw new Error("Provide a report.json or report.portable.json path");
-    await launchBridge(positionals[1] ? resolve(positionals[1]) : undefined, command === "bridge");
+    await launchBridge(positionals[1] ? resolve(positionals[1]) : undefined, command !== "view");
     return;
   }
   if (command === "doctor") {

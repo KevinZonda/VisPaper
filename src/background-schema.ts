@@ -42,10 +42,12 @@ export const conceptSchema = z.object({
     quote: z.string().min(8).max(1500),
   }).strict()).min(1).max(6),
   paperSourceId: z.string().regex(/^b[1-6]$/).optional(),
+  prerequisiteIndex: z.number().int().min(0).max(7).optional(),
+  reviewNotes: z.array(z.string().min(1).max(6000)).max(20).optional(),
 }).strict();
 export const backgroundSchema = z.object({
-  sources: z.array(backgroundSourceSchema).max(4),
-  concepts: z.array(conceptSchema).max(6),
+  sources: z.array(backgroundSourceSchema).max(6),
+  concepts: z.array(conceptSchema).max(14),
 }).strict();
 export const conceptDraftSchema = z.object({
   concepts: z.array(conceptSchema.omit({ paperSourceId: true })).max(6),

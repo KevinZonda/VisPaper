@@ -51,7 +51,7 @@ test("background sources remain separate, portable, escaped, and compatible with
   assert.ok(html.includes("&lt;script&gt;"));
   assert.ok(!html.includes('<img onerror="bad()">'));
   assert.equal(parseReport(base).version, 2);
-  assert.ok(!renderReportBody(base).includes('id="concept-dialog"'));
+  assert.ok(renderReportBody(base).includes('data-enrich-prerequisite="0" disabled'));
 });
 
 test("background validation rejects invented quotations, ambiguous aliases, dangling sources and unsafe task URLs", () => {

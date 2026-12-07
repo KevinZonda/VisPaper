@@ -17,6 +17,9 @@ npm run install:cli
 vispaper doctor
 vispaper doctor --smoke
 
+# 打开本地工作区：书架、阅读历史、论文创建队列
+vispaper web
+
 # 无需模型，生成真实论文 The Override Gap 的已核对示例
 vispaper demo
 vispaper serve output/demo
@@ -80,9 +83,13 @@ pnpm run vispaper serve output/components-demo
 
 生成时最多补读 4 篇原论文。程序从当前论文的参考文献提取完整标题和原文引文，通过 [arXiv API](https://info.arxiv.org/help/api/user-manual.html) 核对标题并固定到返回的论文版本，然后下载 PDF。首版自动定位支持 arXiv；标题未唯一匹配、网络失败或无法取得正文时，记录警告，仅使用当前论文已有材料，材料不足的概念不生成卡片。额外读取和模型调用计入本次运行的总时限与模型预算；原论文缓存保存在 `.background/`。
 
-卡片随便携 JSON 和单文件 HTML 打包，点击查看不调用模型，离线可读。已核对的原论文提供“打开原论文”和“解读原论文”入口：在 Viewer 中连接 `vispaper bridge`，点击后才加入创建队列；支持取消，完成后由读者选择何时打开。相同版本、读者设置和连接配置的已完成任务可跨会话复用，结果进入本地书架。打开子论文后，可返回上篇论文及原来的阅读位置；当前页面保留最近三层返回记录。
+卡片随便携 JSON 和单文件 HTML 打包，点击查看不调用模型，离线可读。已核对的原论文提供“打开原论文”和“解读原论文”入口：通过 `vispaper web` 打开本地工作区，点击后才加入创建队列；支持取消，完成后由读者选择何时打开。相同版本、读者设置和连接配置的已完成任务可跨会话复用，结果进入本地书架。打开子论文后，可返回上篇论文及原来的阅读位置；当前页面保留最近三层返回记录。
 
 正文仍为六段。背景内容使用 v2 报告的可选 `background` 字段，补充来源有独立 ID、页码和引文，不加入当前论文的实验 evidence。配置 reviewer 时，卡片接受单独审查；有阻断问题的卡片不进入最终报告，原始判断保存到 `background.review.json`，排除原因保留在报告警告中。已有 v1/v2 文件继续可读，导入旧文件不会自动补生成背景知识。
+
+“阅读前你需要知道”中的已收录术语可直接打开概念卡，不调用模型。每条背景还提供“补充解释”：连接可生成内容的本机 Agent 后，明确点击才提交任务。补充任务结合本文解释选中的整项背景，并尝试核对、取得本文引用的 arXiv 原论文；未取得原论文时仅依据本文，不使用无出处的搜索摘要补齐定义。
+
+补充任务复用持久化队列、连接并发限制、取消、阶段缓存和 Pi 用量统计，需要配置 review provider。引文校验和独立审查通过后，卡片保存在同一本书中，保留阅读进度，也包含在下载的便携数据中；重新打开或重复点击复用已保存内容。旧 v1 文件在补充成功时升级为 v2。阻断问题按 `agent.maxRevisions` 修正并复审，预算耗尽或仍有事实错误时显示原因，原有论文仍可阅读；原始审查留在任务目录，未阻断的建议随卡片保留。最多补充 8 条前置知识，连同初始卡片总计最多 14 张、6 篇外部来源。继续解读原论文会保留父论文的位置与已补充的卡片。
 
 ## 独立 Viewer 与 GitHub Pages
 
@@ -127,6 +134,9 @@ vispaper explain https://arxiv.org/pdf/2604.23750 --open
 vispaper demo --open
 
 # 网页批量提交论文链接或 PDF，查询本地书架、阅读记录和创建队列
+vispaper web
+
+# 连接线上 Viewer，或自动回退到包内页面
 vispaper bridge
 
 # 使用包内 Viewer，适用于离线或线上页面尚未更新时
@@ -134,9 +144,11 @@ vispaper bridge --local
 vispaper view output/demo/report.json --local
 ```
 
-默认检查 `https://papervis.kevinzonda.com/` 是否已部署兼容的桥接版 Viewer；可用时打开线上页面，否则自动使用包内页面并提示。`--local` 直接使用相同代码构建的包内页面。两个模式均需保持终端运行，Ctrl+C 会断开桥接、停止正在执行的模型进程，并把这些任务记为“已中断”。`--no-open` 只打印链接，`--viewer https://your-viewer.example/` 指定其他部署，`--port 0` 自动分配端口（默认）。连接断开或刷新页面后，可重新打开终端链接，也可在页面中粘贴完整链接配对。
+`vispaper web` 启动本地 Agent，并自动在浏览器打开包内工作区，直接进入书架；无需添加 `--local`，也不检查线上页面。支持 `--library`、`--state-dir`、`--concurrency` 和 `--port`；`--no-open` 只启动服务并打印链接。本地页面刷新会自动恢复连接，保留当前书架、最近阅读、任务队列或论文页面；论文恢复到已保存的阅读位置。直接打开本机 `/viewer/` 地址也可连接。
 
-桥接只监听 `127.0.0.1`，每次启动生成随机令牌，链接中的令牌放在 fragment，连接后从地址栏清除。API 同时验证令牌、Host 和允许的 Viewer Origin；网页不能指定任意本地路径、可执行文件或配置。`view` 和 `--open` 创建只读连接，只有 `bridge` 开放生成任务。不要转发带令牌的连接链接。
+`bridge`、`view` 和 `--open` 默认检查 `https://papervis.kevinzonda.com/` 是否已部署兼容的桥接版 Viewer；可用时打开线上页面，否则自动使用包内页面并提示。`--local` 直接使用相同代码构建的包内页面。所有模式均需保持终端运行，Ctrl+C 会断开桥接、停止正在执行的模型进程，并把这些任务记为“已中断”。`--viewer https://your-viewer.example/` 显式指定其他部署，也可用于 `web`；`--port 0` 自动分配端口（默认）。连接断开或刷新页面后，可重新打开终端链接，也可在页面中粘贴完整链接配对。
+
+桥接只监听 `127.0.0.1`，每次启动生成随机令牌，链接中的令牌放在 fragment，连接后从地址栏清除。本地 Viewer 可通过仅允许同源 fetch 的接口恢复本次连接，令牌保留在内存中；当前论文和标签页通过 URL 中的书架 ID 与标签名恢复。业务 API 同时验证令牌、Host 和允许的 Viewer Origin；网页不能指定任意本地路径、可执行文件或配置。`view` 和 `--open` 创建只读连接，`web` 和 `bridge` 开放生成任务。不要转发带令牌的连接链接。
 
 网页沿用启动桥接时的 `providers` / `pipeline` 配置，可填写读者背景、阅读时长和语言。上传 PDF 只发送到本机服务，模型请求仍会按配置发给所选连接的服务商。结果保存在 `output/bridge/<任务ID>/`（可用 `--out` 修改）。浏览器如果询问本地网络访问权限，需要允许后才能由线上页面连接本机；也可直接使用 `--local`。
 
@@ -151,15 +163,15 @@ vispaper library output
 vispaper library --json
 
 # 启动时加入指定目录，默认同时运行两篇论文
-vispaper bridge --local --library output --concurrency 2
+vispaper web --library output --concurrency 2
 
 # 为项目保存独立的书架与队列
-vispaper bridge --local --state-dir .vispaper/workspace
+vispaper web --state-dir .vispaper/workspace
 ```
 
 可以一次粘贴多个链接（每行一个），或选择多个 PDF。默认并行 2 个论文任务，网页可调整为 1–8；队列最多接受 100 个尚未完成的任务。每篇论文有独立输出目录、进度和取消操作。可暂停启动新任务、把等待任务移到队首，以及重试失败、取消或中断的任务。重试沿用该任务的连接与读者设置，并复用通过校验的阶段缓存。相同输入、读者和配置的待处理任务会合并；已完成任务直接复用结果。任务完成后进入书架，当前阅读页面保持原位。
 
-书架和队列默认保存在 `~/.local/share/vispaper/`；设置 `XDG_DATA_HOME` 时使用其下的 `vispaper/`。`--state-dir` 优先于 `VISPAPER_STATE_DIR`。排队任务和暂停状态会保存；重新启动同一状态目录的 `bridge` 后，等待任务继续排队，原先运行中的任务可手动重试。同一状态目录只允许一个生成 Agent；只读 `view` 可同时查询书架和记录阅读。关闭网页后 Agent 继续处理，退出 Agent 后不再运行。
+书架和队列默认保存在 `~/.local/share/vispaper/`；设置 `XDG_DATA_HOME` 时使用其下的 `vispaper/`。`--state-dir` 优先于 `VISPAPER_STATE_DIR`。排队任务和暂停状态会保存；重新启动同一状态目录的 `web` 或 `bridge` 后，等待任务继续排队，原先运行中的任务可手动重试。同一状态目录只允许一个生成 Agent；只读 `view` 可同时查询书架和记录阅读。关闭网页后 Agent 继续处理，退出 Agent 后不再运行。
 
 配置中的 `queue.concurrency` 设置默认论文并行数；`queue.providerConcurrency` 可按连接名称限制同时进行的模型调用，未指定的连接跟随论文并行数。例如：
 
@@ -214,7 +226,7 @@ vispaper explain https://arxiv.org/pdf/2604.23750 \
   --config ./vispaper.pi.example.json --open
 
 # 网页生成沿用同一套连接与预算
-vispaper bridge --config ./vispaper.pi.example.json
+vispaper web --config ./vispaper.pi.example.json
 ```
 
 也可把 Pi 连接合并进现有配置，再用 `--provider paperpi --reviewer judgepi` 选择阶段连接。`apiKeyEnv` 保存变量名，不保存密钥；也可用 `apiKeyFile` 指向仓库之外的私有纯文本文件（例如 `~/.config/vispaper/keys/deepseek.key`，权限设为 `0600`）。两项只选一项，文件内容不得提交。未指定时使用 Pi provider 自身的认证，不读取其他 CLI 的登录凭证。API 与订阅连接的认证和计费由各 provider 决定。
@@ -281,7 +293,7 @@ Pi 运行会在终端底部更新一行用量，例如 `Pi | in 42.1k | out 3.8k
 ```bash
 vispaper doctor --config ./vispaper.deepseek.example.json --smoke
 vispaper explain paper.pdf --config ./vispaper.deepseek.example.json --open
-vispaper bridge --config ./vispaper.deepseek.example.json
+vispaper web --config ./vispaper.deepseek.example.json
 ```
 
 DeepSeek 同时提供服务端 `deepseek_web_search` / `deepseek_read_url` 和供应用调用的独立 Search / Fetch API，详见[平台文档](https://api-docs.deepseek.com/guides/search/)。这些联网能力与当前论文工具分开；报告的 evidence 仍须逐页匹配输入论文，网页搜索结果不会自动作为论文实验的证据。模型和搜索计费以[官方价格页](https://api-docs.deepseek.com/quick_start/pricing/)为准。

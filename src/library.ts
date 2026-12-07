@@ -7,6 +7,8 @@ import { parseReport } from "./report.js";
 import { createPortableReport } from "./portable.js";
 import { atomicJSON, readJSON, fileLock } from "./local-state.js";
 import type { Report } from "./schema.js";
+import type { Background } from "./background-schema.js";
+import { mergePrerequisite } from "./prerequisites.js";
 import type { LibraryEntry, ReadingPosition } from "./bridge-protocol.js";
 
 export const defaultStateDirectory = join(process.env.XDG_DATA_HOME ?? join(homedir(), ".local", "share"), "vispaper");
@@ -50,10 +52,10 @@ export class LocalLibrary {
     const id = createHash("sha256").update(JSON.stringify(identity)).digest("hex");
     return this.update(async entries => {
       const existing = entries.find(entry => entry.id === id);
+      if (existing) return { ...existing };
       const snapshot = structuredClone(report);
       if (snapshot.version === 2) delete snapshot.readingContext;
       await atomicJSON(join(this.directory, "reports", `${id}.json`), snapshot);
-      if (existing) return { ...existing };
       const overview = report.analysis.overview;
       const entry: LibraryEntry = { id, paperId: report.source.sha256, title: report.narrative.title, paperTitle: report.source.title,
         authors: overview?.authors.length ? overview.authors.map(author => author.name) : report.source.attribution?.authors ?? [],
@@ -78,6 +80,17 @@ export class LocalLibrary {
   async read(id: string): Promise<Report> {
     if (!/^[a-f0-9]{64}$/.test(id) || !(await this.entries()).some(entry => entry.id === id)) throw new Error("Book not found");
     return parseReport(await readJSON(join(this.directory, "reports", `${id}.json`)), true);
+  }
+  async enrich(id: string, background: Background, index: number): Promise<void> {
+    await this.update(async entries => {
+      const entry = entries.find(item => item.id === id);
+      if (!entry) throw new Error("Book not found");
+      const file = join(this.directory, "reports", `${id}.json`);
+      const report = parseReport(await readJSON(file), true);
+      const enriched = parseReport(mergePrerequisite(report, background, index), true);
+      await atomicJSON(file, enriched);
+      entry.concepts = [...new Set([...entry.concepts, ...background.concepts.flatMap(item => [item.term, ...item.aliases])])];
+    });
   }
   async reading(id: string, raw: unknown): Promise<LibraryEntry> {
     const update = readingUpdateSchema.parse(raw);

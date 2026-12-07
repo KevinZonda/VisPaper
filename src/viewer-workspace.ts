@@ -1,5 +1,6 @@
 import type { BridgeSession, LibraryEntry } from "./bridge-protocol.js";
 import { escapeHTML as e } from "./format.js";
+import { replaceViewerLocation, type ViewerLocation } from "./viewer-location.js";
 
 export type WorkspaceAPI = (path: string, init?: RequestInit) => Promise<Response>;
 export function mountWorkspace(api: WorkspaceAPI, open: (id: string, label: string) => Promise<void>) {
@@ -12,7 +13,7 @@ export function mountWorkspace(api: WorkspaceAPI, open: (id: string, label: stri
   const controls = document.querySelector<HTMLElement>("#queue-controls")!;
   const pause = document.querySelector<HTMLButtonElement>("#queue-pause")!;
   const concurrency = document.querySelector<HTMLSelectElement>("#queue-concurrency")!;
-  let session: BridgeSession | undefined, entries: LibraryEntry[] = [], tab = "library", request = 0, last = "";
+  let session: BridgeSession | undefined, entries: LibraryEntry[] = [], tab: NonNullable<ViewerLocation["tab"]> = "library", request = 0, last = "";
   let timer: ReturnType<typeof setTimeout> | undefined;
   const statusNames = { queued: "等待中", running: "运行中", complete: "已完成", failed: "失败", cancelled: "已取消", interrupted: "已中断" };
   const date = (value?: string) => value ? new Date(value).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
@@ -57,13 +58,14 @@ export function mountWorkspace(api: WorkspaceAPI, open: (id: string, label: stri
   function show(next = tab): void {
     document.dispatchEvent(new CustomEvent("vispaper-workspace", { detail: { open: true } }));
     tab = next; content.hidden = false; search.value = ""; last = "";
+    replaceViewerLocation({ tab }, "");
     panel.querySelectorAll<HTMLButtonElement>("[data-workspace-tab]").forEach(button => button.setAttribute("aria-selected", String(button.dataset.workspaceTab === tab)));
     void refresh(); panel.scrollIntoView({ behavior: "instant", block: "start" });
   }
   panel.addEventListener("click", event => {
     const target = (event.target instanceof Element ? event.target : null)?.closest<HTMLButtonElement>("button");
     if (!target) return;
-    if (target.dataset.workspaceTab) { show(target.dataset.workspaceTab); return; }
+    if (target.dataset.workspaceTab === "library" || target.dataset.workspaceTab === "recent" || target.dataset.workspaceTab === "queue") { show(target.dataset.workspaceTab); return; }
     if (target.id === "workspace-close") {
       content.hidden = true;
       document.dispatchEvent(new CustomEvent("vispaper-workspace", { detail: { open: false, restore: true } })); return;

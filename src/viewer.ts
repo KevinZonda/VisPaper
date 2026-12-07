@@ -5,6 +5,7 @@ import { mountBridge } from "./viewer-bridge.js";
 import type { Report } from "./schema.js";
 import type { LibraryEntry, ReadingPosition } from "./bridge-protocol.js";
 import { captureReadingPosition, restoreReadingPosition } from "./reading-position.js";
+import { replaceViewerLocation } from "./viewer-location.js";
 
 const input = document.querySelector<HTMLInputElement>("#report-file")!;
 const home = document.querySelector<HTMLElement>("#viewer-home")!;
@@ -21,7 +22,7 @@ let reading: LibraryEntry | undefined;
 let restoring = false;
 let workspaceOpen = false, workspacePosition: ReadingPosition | undefined;
 let readingTimer: ReturnType<typeof setTimeout> | undefined;
-const parents: { text: string; label: string; scroll: number; hash: string; anchor?: { selector: string; top: number } }[] = [];
+const parents: { text: string; label: string; scroll: number; hash: string; libraryId?: string; anchor?: { selector: string; top: number } }[] = [];
 
 async function saveReading(keepalive = false): Promise<void> {
   clearTimeout(readingTimer);
@@ -68,7 +69,7 @@ async function openReport(read: () => Promise<string>, label: string, navigation
     if (navigation === "child" && currentText) {
       const sections = [...root.querySelectorAll<HTMLElement>(".overview-section,.orientation,.paper-section,#verification")];
       const section = sections.filter(section => section.getBoundingClientRect().top <= 0).at(-1) ?? sections[0];
-      parents.push({ text: currentText, label: document.title, scroll: scrollY, hash: location.hash,
+      parents.push({ text: currentText, label: document.title, scroll: scrollY, hash: location.hash, libraryId: reading?.id,
         anchor: section ? { selector: section.id ? `#${section.id}` : ".orientation", top: section.getBoundingClientRect().top } : undefined });
       if (parents.length > 3) parents.shift();
     } else if (navigation === "new") parents.length = 0;
@@ -78,14 +79,15 @@ async function openReport(read: () => Promise<string>, label: string, navigation
     root.innerHTML = html;
     root.hidden = false;
     home.hidden = true;
-    dispose = mountReader(root, report, { canGenerate: bridge.canGenerate, explain: bridge.explain,
+    dispose = mountReader(root, report, { canGenerate: bridge.canGenerate, explain: bridge.explain, enrich: bridge.enrich,
+      updated: value => { if (currentReport === value) currentText = JSON.stringify(value); },
       openRelated: (text, label) => openReport(async () => text, label, "child") });
     const back = root.querySelector<HTMLButtonElement>("#return-parent")!;
     back.hidden = !parents.length;
     back.onclick = () => {
       const parent = parents.at(-1);
       if (!parent) return;
-      void openReport(async () => parent.text, parent.label, "back").then(opened => {
+      void openReport(async () => parent.text, parent.label, "back", parent.libraryId).then(opened => {
         if (!opened) return;
         parents.pop();
         root.querySelector<HTMLElement>("#return-parent")!.hidden = !parents.length;
@@ -98,7 +100,7 @@ async function openReport(read: () => Promise<string>, label: string, navigation
     document.title = `${report.narrative.title} · VisPaper`;
     bridge.hideWorkspace();
     // A previous paper's anchor must not select an unrelated section in this one.
-    history.replaceState(null, "", location.pathname + location.search);
+    replaceViewerLocation({ book: tracked?.id }, "");
     window.scrollTo({ top: 0, behavior: "instant" });
     readingControls();
     requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -191,7 +193,10 @@ document.addEventListener("vispaper-workspace", event => {
     workspaceOpen = true;
   } else {
     workspaceOpen = false;
-    if (detail.restore && workspacePosition && !root.hidden) restoreReadingPosition(root, workspacePosition);
+    if (detail.restore && !root.hidden) {
+      if (workspacePosition) restoreReadingPosition(root, workspacePosition);
+      if (reading) replaceViewerLocation({ book: reading.id });
+    }
     workspacePosition = undefined;
   }
 });

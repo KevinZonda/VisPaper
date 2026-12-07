@@ -9,6 +9,7 @@ import type { BridgeJob, QueueState } from "./bridge-protocol.js";
 
 export interface QueuePayload {
   input: string; output: string; reader: Config["reader"]; config: Config; readingContext?: ReadingContext;
+  prerequisite?: { libraryId: string; index: number };
 }
 interface StoredJob extends BridgeJob { key: string; payload: QueuePayload }
 const savedSchema = z.object({
@@ -21,7 +22,8 @@ const savedSchema = z.object({
     libraryId: z.string().regex(/^[a-f0-9]{64}$/).optional(),
     payload: z.object({ input: z.string(), output: z.string(), config: z.custom<Config>(value => !!value && typeof value === "object"),
       reader: z.object({ audience: z.string(), minutes: z.number().int().min(3).max(60), language: z.enum(["zh", "en"]) }),
-      readingContext: readingContextSchema.optional() }),
+      readingContext: readingContextSchema.optional(),
+      prerequisite: z.object({ libraryId: z.string().regex(/^[a-f0-9]{64}$/), index: z.number().int().min(0).max(7) }).strict().optional() }),
   })),
 });
 
