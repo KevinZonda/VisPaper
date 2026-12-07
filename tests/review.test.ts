@@ -9,6 +9,7 @@ import { loadReviewCandidate } from "../src/recheck.js";
 import { explainPaper } from "../src/pipeline.js";
 import { parseReport } from "../src/report.js";
 import { paperTools } from "../src/paper-tools.js";
+import { applyRevision } from "../src/revision.js";
 import type { AIProvider } from "../src/providers.js";
 import type { ReportV1 } from "../src/schema.js";
 
@@ -123,4 +124,20 @@ test("re-review normalizes v1 and safely carries page images into a separate out
   await writeFile(join(root, "outside.png"), Buffer.from(png, "base64"));
   await writeFile(join(original, "report.json"), JSON.stringify(withImage));
   await assert.rejects(loadReviewCandidate(join(original, "report.json"), { reader: report.reader, provider: unused.name }), /inside the report directory/);
+});
+
+test("revisions can correct an unsupported overview and add evidence after the original fifty-entry limit", async () => {
+  const saved = await loadReviewCandidate(join(root, "demo/report.json"), { reader: report.reader, provider: unused.name });
+  const analysis = structuredClone(saved.report.analysis);
+  while (analysis.evidence.length < 50) analysis.evidence.push({ ...analysis.evidence[0]!, id: `e${analysis.evidence.length + 1}` });
+  const summary = { title: saved.report.narrative.title, dek: saved.report.narrative.dek,
+    takeaways: ["保留相邻条件的检索方式在这个教学案例中有效。"] };
+  const next = applyRevision(analysis, saved.report.narrative, { appendEvidence: [{ ...analysis.evidence[0]!, id: "e51" }],
+    replaceClaims: [], replaceSections: [], replaceSummary: summary }, saved.report.source);
+  assert.equal(next.analysis.evidence.length, 51);
+  assert.deepEqual(next.analysis.evidence.slice(0, 50), analysis.evidence);
+  assert.deepEqual(next.narrative.sections, saved.report.narrative.sections);
+  assert.deepEqual(next.narrative.takeaways, summary.takeaways);
+  assert.throws(() => applyRevision(next.analysis, next.narrative, { appendEvidence: [], replaceClaims: [], replaceSections: [],
+    replaceSummary: summary }, saved.report.source), /makes no change/);
 });

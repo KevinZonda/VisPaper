@@ -380,13 +380,13 @@ ${JSON.stringify(analysis)}`,
           tools: paperTools({ source, output: options.output, analysis, candidate: {
             schema: revisionSchema, validate: validatePatch, preview: async value => { const next = apply(value); return preview(next.narrative, next.analysis); },
           } }),
-          prompt: `Correct only the blocking errors listed below. Return a minimal patch; do not rewrite unrelated sections or broaden the patch to improve nonblocking warnings. Existing evidence IDs, page numbers and quotations are IMMUTABLE; appendEvidence may add exact continuous source quotations under unused IDs. replaceClaims replaces only existing claims by ID. replaceSections replaces only existing sections by ID, preserving kind and the six-section order. Leave unaffected claims and sections out of the patch. Address all listed errors without hiding unfavorable results or downgrading claims merely to evade review. If evidence is missing, inspect only the original pages needed to resolve those errors. Do not edit the review. Every replacement section must be complete and follow the existing narrative schema. The full candidate will be independently reviewed again, with warnings retained in the accepted report.\nREVIEW:\n${JSON.stringify(blockingReview)}\nANALYSIS:\n${JSON.stringify(analysis)}\nNARRATIVE:\n${JSON.stringify(narrative)}`,
+          prompt: `Correct only the blocking errors listed below. Return a minimal patch; do not rewrite unrelated sections or broaden the patch to improve nonblocking warnings. Existing evidence IDs, page numbers and quotations are IMMUTABLE; appendEvidence may add exact continuous source quotations under unused IDs. replaceClaims replaces only existing claims by ID. replaceSections replaces only existing sections by ID, preserving kind and the six-section order. Optional replaceSummary replaces title, dek and takeaways together when a blocking issue affects the report overview; omit it otherwise. Leave unaffected claims and sections out of the patch. Address all listed errors without hiding unfavorable results or downgrading claims merely to evade review. If evidence is missing, inspect only the original pages needed to resolve those errors. Do not edit the review. Every replacement section must be complete and follow the existing narrative schema. The full candidate will be independently reviewed again, with warnings retained in the accepted report.\nREVIEW:\n${JSON.stringify(blockingReview)}\nANALYSIS:\n${JSON.stringify(analysis)}\nNARRATIVE:\n${JSON.stringify(narrative)}`,
           validate: validatePatch });
         const next = apply(patch); analysis = next.analysis; narrative = next.narrative;
         await saveJSON(join(options.output, ".loop", `revision-${revisions}.json`), patch);
         await saveJSON(join(options.output, "analysis.json"), analysis);
         await saveJSON(join(options.output, "narrative.json"), narrative);
-        await run.event({ type: "revision_end", revision: revisions, sections: patch.replaceSections.map(section => section.id), claims: patch.replaceClaims.map(claim => claim.id) });
+        await run.event({ type: "revision_end", revision: revisions, sections: patch.replaceSections.map(section => section.id), claims: patch.replaceClaims.map(claim => claim.id), summary: !!patch.replaceSummary });
       }
     } else
       warnings.push(
@@ -448,6 +448,8 @@ ${JSON.stringify(analysis)}`,
     await saveJSON(join(options.output, "run.json"), {
       status: "failed",
       started,
+      input: options.input,
+      provider: resumed?.provider ?? options.provider.name,
       error: error instanceof Error ? error.message : String(error),
       reader: options.reader,
       operation: resumed ? "review" : "explain",

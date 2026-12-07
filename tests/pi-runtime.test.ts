@@ -218,7 +218,7 @@ test("native loop validates, previews, repairs only affected content and indepen
     }
     if (phase === "review") {
       reviews++;
-      const warning = { severity: "warning", category: "clarity", sectionId: narrative.sections[0]!.id, message: "NONBLOCKING_MARKER: reader assumptions remain explicit." };
+      const warning = { severity: "error", category: "clarity", sectionId: narrative.sections[0]!.id, message: "NONBLOCKING_MARKER: reader assumptions remain explicit." };
       return { tool: "submit_result", args: reviews === 1 ? { summary: "Overstated guarantee", issues: [{ severity: "error", category: "factual", sectionId: narrative.sections[0]!.id, message: "Remove the unsupported guarantee." }, warning] } : { summary: "The guarantee was corrected", issues: [warning] } };
     }
     return { tool: "submit_result", args: phase === "analysis" ? report.analysis : phase === "narrative" ? draft : patch };

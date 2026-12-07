@@ -31,7 +31,7 @@ export const analysisSchema = z
     subtitle: text,
     oneSentence: text,
     prerequisites: z.array(text).max(8),
-    evidence: z.array(evidenceSchema).min(6).max(50),
+  evidence: z.array(evidenceSchema).min(6).max(100),
     claims: z.array(claimSchema).min(6).max(35),
   })
   .strict();
