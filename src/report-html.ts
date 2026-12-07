@@ -2,7 +2,7 @@ import katex from "katex";
 import type { Report, Visual } from "./schema.js";
 import { sectionBlocks, sectionClaimIds, visualEntries } from "./content.js";
 import { layoutDiagram } from "./diagram.js";
-import { escapeHTML, renderInlineMath as m } from "./format.js";
+import { escapeHTML, renderInlineMath as m, renderMathSymbol } from "./format.js";
 export { escapeHTML } from "./format.js";
 
 export const safeJSON = (value: unknown): string =>
@@ -165,7 +165,7 @@ function renderVisual(
     }).join("")}</div></div>${v.nodes.map((node, index) => `<div class="diagram-detail" data-node-detail="${index}"${index ? " hidden" : ""}><h4>${m(node.label)}</h4><p>${m(node.detail)}</p><div class="citations">${evidenceButtons(node.evidenceIds, report, t)}</div></div>`).join("")}<details class="diagram-relations"><summary>${e(t.relations)}</summary><ol>${v.edges.map(edge => `<li><p><strong>${m(v.nodes.find(node => node.id === edge.from)!.label)} → ${m(v.nodes.find(node => node.id === edge.to)!.label)}</strong><br>${m(edge.label)}</p><div class="citations">${evidenceButtons(edge.evidenceIds, report, t)}</div></li>`).join("")}</ol></details></div>`;
   }
   if (v.kind === "equation")
-    content = `<div class="equation">${katex.renderToString(v.latex, { throwOnError: false, trust: false, displayMode: true, output: "mathml" })}</div><dl class="variables">${v.variables.map((item) => `<div><dt>${m(item.symbol)}</dt><dd>${m(item.meaning)}</dd></div>`).join("")}</dl>`;
+    content = `<div class="equation">${katex.renderToString(v.latex, { throwOnError: false, trust: false, displayMode: true, output: "mathml" })}</div><dl class="variables">${v.variables.map((item) => `<div><dt>${renderMathSymbol(item.symbol)}</dt><dd>${m(item.meaning)}</dd></div>`).join("")}</dl>`;
   if (v.kind === "source")
     content = `<button class="source-image-trigger" data-page="${v.page}"><img data-source-page="${v.page}" alt="${e(t.original)} ${v.page}" loading="lazy"><span>${e(t.original)} ${v.page} ↗</span></button>`;
   return `<figure class="visual visual-${v.kind}"><figcaption><span class="visual-type">${e(kindLabel)}</span><h3>${m(v.label)}</h3></figcaption>${content}<p class="visual-note">${m(v.note)}</p><div class="citations">${evidenceButtons(v.evidenceIds, report, t)}</div></figure>`;

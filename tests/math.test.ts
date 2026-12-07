@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { renderInlineMath, escapeHTML } from "../src/format.js";
+import { renderInlineMath, renderMathSymbol, escapeHTML } from "../src/format.js";
 import { createDemo } from "../src/demo.js";
 import { renderReportBody } from "../src/report-html.js";
 
@@ -30,6 +30,39 @@ test("invalid or untrusted LaTeX falls back to escaped text without emitting act
     assert.equal(html, escapeHTML(value));
     assert.ok(!/<(?:img|script|a|iframe)\b/i.test(html));
   }
+});
+
+test("equation symbols render bare and delimited LaTeX, including prefixes and policy subscripts", () => {
+  for (const symbol of ["x", "y_i", "y_{0:i-1}", String.raw`Q_\pi`, String.raw`A_\pi`]) {
+    const rendered = renderMathSymbol(symbol);
+    assert.match(rendered, /<math /);
+    assert.equal(renderMathSymbol(`$${symbol}$`), rendered);
+    assert.equal(renderMathSymbol(`\\(${symbol}\\)`), rendered);
+    if (symbol.includes("_")) assert.match(rendered, /<msub>/);
+    if (symbol.includes("\\pi")) assert.match(rendered, /<mi>π<\/mi>/);
+  }
+  for (const symbol of [String.raw`\unknown{<img src=x>}`, String.raw`\href{javascript:alert(1)}{x}`])
+    assert.equal(renderMathSymbol(symbol), escapeHTML(symbol));
+  // Prose still requires delimiters; a variable field does not change its behavior.
+  assert.equal(renderInlineMath("y_i is a file_name"), "y_i is a file_name");
+});
+
+test("the equation variable column typesets every symbol without mutating stored data", async () => {
+  const root = await mkdtemp(join(tmpdir(), "vispaper-symbols-"));
+  try {
+    const report = await createDemo(root, "json");
+    const symbols = ["x", "y_i", "y_{0:i-1}", String.raw`Q_\pi`, String.raw`A_\pi`];
+    report.narrative.sections[0]!.visual = { kind: "equation", label: "按步优势的定义", note: "符号排版测试",
+      latex: String.raw`A_\pi=Q_\pi-V_\pi`, evidenceIds: ["e1"],
+      variables: symbols.map(symbol => ({ symbol, meaning: "对应符号的说明" })) };
+    const before = structuredClone(report);
+    const html = renderReportBody(report);
+    const column = html.match(/<dl class="variables">([^]*?)<\/dl>/)![1]!;
+    assert.equal((column.match(/<dt><span class="katex">/g) ?? []).length, 5);
+    assert.equal((column.match(/<msub>/g) ?? []).length, 4);
+    assert.equal((column.match(/<mi>π<\/mi>/g) ?? []).length, 2);
+    assert.deepEqual(report, before);
+  } finally { await rm(root, { recursive: true, force: true }); }
 });
 
 test("flow titles, initial detail, full steps and authored prose share inline math rendering", async () => {
