@@ -1,8 +1,8 @@
-export function mountMethod(container: HTMLElement): () => void {
+export function mountMethod(container: HTMLElement, language: "zh" | "en"): () => void {
   const root = container.querySelector<HTMLElement>("[data-method-walkthrough]");
   if (!root) return () => {};
   const controller = new AbortController(), panels = [...root.querySelectorAll<HTMLElement>("[data-method-index]")];
-  const zh = container.lang !== "en" && document.documentElement.lang !== "en";
+  const zh = language === "zh";
   let selected = 0, all = false;
   const update = (): void => {
     panels.forEach((panel, index) => { panel.hidden = !all && index !== selected; });

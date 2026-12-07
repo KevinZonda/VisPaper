@@ -15,7 +15,7 @@ export function mountReader(container: HTMLElement, report: Report, actions: Con
   const cleanups: (() => void)[] = [];
   cleanups.push(mountConcepts(container, report, actions));
   cleanups.push(mountOverview(container, report));
-  cleanups.push(mountMethod(container));
+  cleanups.push(mountMethod(container, report.reader.language));
   let disposed = false;
   const dialog = container.querySelector<HTMLDialogElement>("#evidence-dialog")!;
   function openEvidence(pageNumber: number, evidenceId?: string): void {

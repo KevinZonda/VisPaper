@@ -46,7 +46,7 @@ export function layoutLineage(overview: Overview, availableWidth = Infinity, exp
   });
   const minX = Math.min(0, ...regions.map(region => region.cx - region.rx)), minY = Math.min(0, ...regions.map(region => region.cy - region.ry));
   const shiftX = regions.length ? 12 - minX : 0, shiftY = regions.length ? 12 - minY : 0;
-  return { ...layout, visible, edges, distances, regions, shiftX, shiftY,
+  return { ...layout, visible, relations: edges, distances, regions, shiftX, shiftY,
     width: Math.max(layout.width, ...regions.map(region => region.cx + region.rx)) + shiftX + (regions.length ? 12 : 0),
     height: Math.max(layout.height, ...regions.map(region => region.cy + region.ry)) + shiftY + (regions.length ? 12 : 0) };
 }
