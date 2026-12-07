@@ -107,6 +107,11 @@ export async function createComponentsDemo(output: string, format: OutputFormat 
     evidenceIds: ["e4", "e7", "e8"], support: [{ sourceId: "paper", page: 2,
       quote: "It\nretrieves the same three seed passages, attaches one neighboring passage on each side of each\nseed within the same document, and merges overlapping windows." }],
   }] };
+  report.analysis.concepts = report.background!.concepts.map(({ id, term, aliases, evidenceIds }) => ({ id, term, aliases, evidenceIds }));
+  const prior = report.analysis.overview?.nodes.find(node => node.role === "prior");
+  const focus = report.analysis.overview?.nodes.find(node => node.role === "focus");
+  if (prior) { prior.term = "片段检索"; prior.conceptId = "passage-retrieval"; }
+  if (focus) focus.conceptId = "windowed-retrieval";
   parseReport(report);
   for (const [name, value] of Object.entries({ source, analysis, narrative, report }))
     await saveJSON(join(output, `${name}.json`), value);

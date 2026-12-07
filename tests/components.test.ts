@@ -35,7 +35,7 @@ test("v2 multi-block pipeline exports all components, resumes from cache, and ro
     input: resolve("tests/fixtures/blocks-paper.md"), output, reader: report.reader, format: "json" as const,
     provider: {
       name: "components-fixture",
-      async complete(request: { schema?: unknown; prompt: string }) {
+      async complete(request: { schema?: unknown; prompt: string; stage?: string }) {
         calls++;
         const writing = !!(request.schema as any).properties.sections;
         if (writing) {
@@ -43,15 +43,15 @@ test("v2 multi-block pipeline exports all components, resumes from cache, and ro
           assert.ok(request.prompt.includes("BOTH coordinates"));
           assert.ok(request.prompt.includes("Only flow has step-through"));
         }
-        return { text: JSON.stringify(writing ? report.narrative : report.analysis), provider: "fixture", durationMs: 1 };
+        return { text: JSON.stringify(request.stage === "background" ? { concepts: report.background!.concepts } : writing ? report.narrative : report.analysis), provider: "fixture", durationMs: 1 };
       },
     },
   };
   const generated = await explainPaper(options);
   assert.equal(generated.version, 2);
-  assert.equal(calls, 2);
+  assert.equal(calls, 3);
   await explainPaper(options);
-  assert.equal(calls, 2);
+  assert.equal(calls, 3);
   const portable = parseReport(JSON.parse(await readFile(join(output, "report.portable.json"), "utf8")), true);
   assert.equal(portable.version, 2);
   assert.deepEqual(portable.narrative, report.narrative);

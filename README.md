@@ -60,11 +60,19 @@ npm run example:generate
 新增组件示例使用明确标注的虚构教学材料，展示同一节中的文字、表格、折线、散点和可点击结构图，无需调用模型：
 
 ```bash
-pnpm run vispaper -- demo --components --out output/components-demo
-pnpm run vispaper -- serve output/components-demo
+pnpm run vispaper demo --components --out output/components-demo
+pnpm run vispaper serve output/components-demo
 ```
 
 独立 Viewer 的“先读一份示例”也会打开这份组件示例；真实论文默认示例继续使用已有的 v1 快照。
+
+## 00 作者与知识脉络
+
+新生成的报告在阅读路线中增加 `00 作者与知识脉络`，正文继续为 01–06 六节。导读展示作者、能确认的机构与发表／版本年份，以及核心方法和前置概念的关系图。作者信息附原文出处；未提供的信息留空。
+
+点击概念查看简述、出处论文和证据；已有背景卡片的概念可继续查看原理并解读原论文。点击连线或下方的关系按钮，查看具体机制和原文依据。关系分为采用、扩展、比较、统一和理论基础，方向为前置概念到采用或讨论它的方法。例如在线分支使用 PPO，应标为“采用”，不能仅因引用就标成“改进 PPO”。
+
+数据保存在 `analysis.overview`，随便携 JSON 和离线 HTML 一起导出。新分析必须返回该结构，原文不能支持关系时允许空图。作者引文、年份、节点、引用和连线端点接受校验；配置 reviewer 时还会审查关系含义与作者机构对应，修正循环可通过 `replaceOverview` 单独更正 00。参考论文的作者与年份来自定位后的 arXiv 元数据。旧文件继续可读，不自动生成缺失的图；有已保存署名的旧报告仍可展示作者。
 
 ## 背景知识与原论文解读
 

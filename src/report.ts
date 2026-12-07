@@ -30,6 +30,7 @@ export function parseReport(value: unknown, portable = false, allowDraft = false
     "import-error", "import-status", "drop-zone", "load-demo",
     "import-title", "guide-title",
     "concept-dialog", "concept-title", "close-concept", "concepts-title", "return-parent",
+    "research-overview", "lineage-detail", "lineage-arrow",
     ...(report.version === 2 ? report.background?.concepts.map(concept => `concept-${concept.id}`) ?? [] : []),
     ...report.narrative.sections.map(s => s.id),
     ...visualEntries(report.narrative).flatMap(({ id, visual }) =>

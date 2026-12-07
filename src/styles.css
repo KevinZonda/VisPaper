@@ -1,3 +1,60 @@
+/* Section 00 stays independent of the six narrative sections. */
+.overview-section { padding: 12px 0 42px; margin-bottom: 36px; border-bottom: 1px solid var(--line); scroll-margin-top: 32px; }
+.overview-section h2 { font-family: var(--serif); font-weight: 500; font-size: 30px; line-height: 1.4; margin: 14px 0 22px; }
+.overview-paper-meta { display: flex; align-items: baseline; flex-wrap: wrap; gap: 10px 20px; font-size: 12px; color: var(--muted); }
+.overview-paper-title { flex-basis: 100%; margin: 0; color: var(--ink); font-size: 17px; line-height: 1.6; overflow-wrap: anywhere; }
+.overview-paper-meta a, .lineage-paper a, .lineage-concept-link { text-decoration: underline; text-underline-offset: 4px; }
+.overview-authors { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 16px 28px; margin: 24px 0 34px; }
+.overview-author { min-width: 0; font-size: 13px; }
+.overview-author strong, .overview-author > span { display: block; overflow-wrap: anywhere; }
+.overview-author > span { color: var(--muted); font-size: 11px; line-height: 1.7; margin-top: 4px; }
+.overview-author details { margin-top: 6px; font-size: 11px; color: var(--muted); }
+.overview-author blockquote { margin: 10px 0; font-size: 11px; overflow-wrap: anywhere; }
+.overview-missing { color: var(--muted); font-size: 12px; }
+.lineage { border: 1px solid var(--line); border-radius: 12px; background: var(--white); overflow: hidden; min-width: 0; }
+.lineage-heading { padding: 22px 24px 0; }
+.lineage-heading h3 { margin: 0 0 8px; font-size: 17px; font-weight: 600; }
+.lineage-heading p { margin: 0; color: var(--muted); font-size: 12px; }
+.lineage-scroll { width: 100%; overflow: auto; background: linear-gradient(135deg, var(--white), var(--wash)); }
+.lineage-board { position: relative; margin: 12px auto; }
+.lineage-links { position: absolute; inset: 0; overflow: visible; }
+.lineage-links marker path { fill: var(--accent); }
+.lineage-edge { fill: none; stroke: #a4b8b0; stroke-width: 4; cursor: pointer; pointer-events: stroke; transition: stroke 120ms; }
+.lineage-edge:hover, .lineage-edge.active, .lineage-edge:focus { stroke: var(--warm); stroke-width: 5; outline: none; }
+.lineage-edge-label { font-size: 11px; fill: var(--muted); text-anchor: middle; pointer-events: none; paint-order: stroke; stroke: var(--white); stroke-width: 5px; stroke-linejoin: round; }
+.lineage-node { position: absolute; display: flex; flex-direction: column; justify-content: center; gap: 8px; padding: 16px; text-align: left; border: 1px solid #b7c8bf; border-radius: 10px; background: var(--white); box-shadow: 0 4px 12px #233d3605; }
+.lineage-node > span { color: var(--muted); font-size: 9px; letter-spacing: 1px; }
+.lineage-node > strong { font-size: 15px; font-weight: 600; line-height: 1.55; overflow-wrap: anywhere; }
+.lineage-node.lineage-focus { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.lineage-node.lineage-focus > span { color: #c4d2c8; }
+.lineage-node.active { box-shadow: 0 0 0 3px #d8774e45; border-color: var(--warm); }
+.lineage-relation-list { display: flex; flex-wrap: wrap; gap: 8px; padding: 16px 20px; border-top: 1px solid var(--line); }
+.lineage-relation-list button { flex: 1 1 190px; padding: 10px 12px; text-align: left; font-size: 11px; border: 1px solid var(--line); border-radius: 6px; background: transparent; overflow-wrap: anywhere; }
+.lineage-relation-list button span { display: block; color: var(--muted); font-size: 10px; }
+.lineage-relation-list button.active { border-color: var(--warm); background: #f9f2e9; }
+.lineage-detail { padding: 22px 24px; border-top: 1px solid var(--line); min-height: 190px; }
+.lineage-detail h4 { font-size: 20px; margin: 6px 0 10px; font-weight: 550; overflow-wrap: anywhere; }
+.lineage-detail p { margin: 10px 0; font-size: 13px; line-height: 1.85; overflow-wrap: anywhere; }
+.lineage-detail .eyebrow { margin: 0; font-size: 9px; }
+.lineage-detail .citations { margin-top: 16px; }
+.lineage-detail .lineage-paper-title { font-family: var(--serif); font-size: 15px; }
+.lineage-paper { border-top: 1px solid var(--line); margin-top: 18px; padding-top: 6px; }
+.lineage-paper p + p { color: var(--muted); font-size: 11px; }
+.lineage-paper a, .lineage-concept-link { font-size: 12px; }
+.lineage-concept-link { padding: 0; border: 0; background: none; margin-top: 8px; }
+.lineage-edge-title { font-weight: 600; }
+@media (max-width: 600px) {
+  .overview-section h2 { font-size: 25px; }
+  .lineage-heading { padding: 18px 16px 0; }
+  .lineage-detail { padding: 18px 16px; }
+  .lineage-relation-list { padding: 12px; }
+  .lineage-node { padding: 12px; }
+  .lineage-node > strong { font-size: 13px; }
+}
+@media print {
+  .lineage-detail > section[hidden] { display: block !important; margin-top: 20px; }
+  .lineage-relation-list { display: none; }
+}
 :root {
   --paper: #f8f9f5;
   --ink: #233d36;

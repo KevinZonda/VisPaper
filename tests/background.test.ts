@@ -63,7 +63,7 @@ test("background validation rejects invented quotations, ambiguous aliases, dang
   assert.throws(() => parseReport(wrongEvidence), /unknown evidence/);
   const duplicate = report(); duplicate.background!.concepts.push({ ...concept, id: "other", term: "another", aliases: ["窗口方法"] });
   assert.throws(() => parseReport(duplicate), /ambiguous alias/);
-  for (const url of ["javascript:alert(1)", "https://127.0.0.1/p.pdf", "https://arxiv.org.evil.test/abs/1707.06347", "https://arxiv.org/abs/1707.06347?redirect=bad"]) {
+  for (const url of ["javascript:alert(1)", "https://127.0.0.1/p.pdf", "https://arxiv.org.evil.test/abs/1707.06347", "https://arxiv.org/abs/1707.06347?redirect=bad", "https://arxiv.org/abs/1707.06347"]) {
     const unsafe = report(); unsafe.background!.sources[0]!.url = url;
     assert.throws(() => parseReport(unsafe));
   }

@@ -22,7 +22,7 @@ export const backgroundSourceSchema = z.object({
   year: z.number().int().min(1900).max(2100).optional(),
   url: z.url({ protocol: /^https$/ }).refine(value => {
     const url = new URL(value);
-    return url.hostname === "arxiv.org" && /^\/abs\/(?:\d{4}\.\d{4,5}|[a-z-]+(?:\.[A-Z]{2})?\/\d{7})(?:v\d+)?$/.test(url.pathname)
+    return url.hostname === "arxiv.org" && /^\/abs\/(?:\d{4}\.\d{4,5}|[a-z-]+(?:\.[A-Z]{2})?\/\d{7})v[1-9]\d*$/.test(url.pathname)
       && !url.username && !url.password && !url.search && !url.hash;
   }, "Expected a resolved arXiv paper URL"),
   sha256: z.string().regex(/^[a-f0-9]{64}$/),

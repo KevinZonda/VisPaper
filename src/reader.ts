@@ -6,12 +6,14 @@ import { chartSpec } from "./charts.js";
 import { layoutDiagram } from "./diagram.js";
 import { renderInlineMath } from "./format.js";
 import { mountConcepts, type ConceptActions } from "./concept-reader.js";
+import { mountOverview } from "./overview-reader.js";
 
 export function mountReader(container: HTMLElement, report: Report, actions: ConceptActions = {}): () => void {
   const controller = new AbortController();
   const { signal } = controller;
   const cleanups: (() => void)[] = [];
   cleanups.push(mountConcepts(container, report, actions));
+  cleanups.push(mountOverview(container, report));
   let disposed = false;
   const dialog = container.querySelector<HTMLDialogElement>("#evidence-dialog")!;
   function openEvidence(pageNumber: number, evidenceId?: string): void {
@@ -209,7 +211,7 @@ export function mountReader(container: HTMLElement, report: Report, actions: Con
     { rootMargin: "-10% 0px -65% 0px" },
   );
   container
-    .querySelectorAll(".paper-section")
+    .querySelectorAll(".paper-section,.overview-section")
     .forEach((section) => observer.observe(section));
   const progress = container.querySelector<HTMLElement>(".reading-progress")!;
   function scrollProgress(): void {

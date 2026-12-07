@@ -4,6 +4,12 @@ import { groundSourceQuote } from "./grounding.js";
 
 const words = (value: string): string => value.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 
+export const overviewInstructions = `Create overview for section 00 (authors and research lineage), separate from the six narrative sections.
+- authors: copy names in source order from the paper front matter. Each author has affiliations and support (exact current-paper page/quote extracts). Include an affiliation only when the author-to-institution assignment is unambiguous. Leave authors empty when they are not given. Do not copy a cited paper's authors into the current paper's authors.
+- Optional year: {value, kind: publication|version, support:{page,quote}}. Distinguish a stated publication year from a preprint/version date; omit when not explicit.
+- nodes: a small graph of the core method and its essential conceptual precursors, normally 3-7 nodes. Each node has a stable id, term, summary, role (exactly one focus; others prior or foundation), and evidenceIds from the current-paper ledger. A node referring to an existing concepts plan also supplies that plan's conceptId and uses its exact term or alias. Resolve acronyms from THIS paper. Nodes may be empty when the source gives no supported lineage.
+- edges: {id,from,to,kind,label,explanation,evidenceIds}. Direction is precursor -> the work that uses, extends or discusses it. kind used_by means the target USES the source (e.g. an optimizer); extended_by means the target changes or extends the source method; compared_with means comparison, unified_by means the target unifies the source, basis_for means theoretical foundation. Name the actual mechanism or branch in label and explanation. Mere citation, similar names or chronology never establish inheritance. Do not turn 'uses PPO in an online branch' into 'improves PPO's objective'. Each edge needs current-paper evidence supporting the relationship, not merely the two names. Include only concepts needed for the current paper; no recursive literature survey. Omit unsupported nodes and edges instead of guessing. Keep every non-focus node connected to the focus through supported relationships.\n\n`;
+
 export function validateOverview(overview: Overview, analysis: Analysis, source: PaperSource): string[] {
   const errors: string[] = [];
   const checkQuote = (support: { page: number; quote: string }, label: string): void => {
@@ -45,6 +51,19 @@ export function validateOverview(overview: Overview, analysis: Analysis, source:
     if (relations.has(relation)) errors.push(`Overview edge ${edge.id}: duplicate relation`);
     relations.add(relation);
   }
+  const focus = overview.nodes.find(node => node.role === "focus");
+  if (focus) {
+    const connected = new Set([focus.id]);
+    let previous = 0;
+    while (connected.size !== previous) {
+      previous = connected.size;
+      for (const edge of overview.edges) {
+        if (connected.has(edge.from) && nodes.has(edge.to)) connected.add(edge.to);
+        if (connected.has(edge.to) && nodes.has(edge.from)) connected.add(edge.from);
+      }
+    }
+    if (overview.nodes.some(node => !connected.has(node.id))) errors.push("Overview graph has a component disconnected from the focus");
+  }
   for (const item of [...overview.nodes, ...overview.edges])
     for (const id of item.evidenceIds)
       if (!analysis.evidence.some(evidence => evidence.id === id)) errors.push(`Overview ${item.id}: unknown evidence ${id}`);
@@ -65,7 +84,7 @@ export function groundOverview(overview: Overview, source: PaperSource): Overvie
 /** Reuse the deterministic diagram layout, keeping graph semantics in the overview. */
 export function overviewDiagram(overview: Overview): Diagram {
   return { kind: "diagram", label: "Research lineage", note: "Source-grounded concept relationships",
-    evidenceIds: [...new Set(overview.nodes.flatMap(node => node.evidenceIds))],
+    evidenceIds: [...new Set([...overview.nodes, ...overview.edges].flatMap(item => item.evidenceIds))],
     nodes: overview.nodes.map(node => ({ id: node.id, label: node.term, detail: node.summary, evidenceIds: node.evidenceIds })),
     edges: overview.edges.map(edge => ({ from: edge.from, to: edge.to, label: edge.label, evidenceIds: edge.evidenceIds })),
   };
