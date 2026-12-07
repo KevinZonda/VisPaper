@@ -36,7 +36,7 @@ export function renderOverview(report: Report): string {
   const year = overview?.year;
   let graph = "";
   if (overview?.nodes.length) {
-    const diagram = overviewDiagram(overview), layout = layoutDiagram(diagram);
+    const diagram = overviewDiagram(overview), layout = layoutDiagram(diagram, Infinity, "compact");
     const focus = overview.nodes.find(node => node.role === "focus")!;
     graph = `<div class="lineage" data-lineage><div class="lineage-heading"><h3>${zh ? "本文接在哪条研究线上？" : "Where does this work fit?"}</h3><p>${zh ? "选择概念或连线，查看原理、关系和原文依据。" : "Select a concept or connection to inspect its meaning and evidence."}</p></div>
       <div class="lineage-scroll" tabindex="0" aria-label="${zh ? "核心概念关系图" : "Core concept relationships"}"><div class="lineage-board" style="width:${layout.width}px;height:${layout.height}px">
@@ -50,7 +50,7 @@ export function renderOverview(report: Report): string {
         const role = item.role === "focus" ? (zh ? "本文方法" : "THIS WORK") : item.role === "prior" ? (zh ? "已有方法" : "PRIOR WORK") : (zh ? "基础概念" : "FOUNDATION");
         return `<button class="lineage-node${item.role === "focus" ? " lineage-focus active" : ""}" data-lineage-node="${e(node.id)}" aria-pressed="${item.role === "focus"}" aria-controls="lineage-detail" style="left:${x}px;top:${y}px;width:${layout.nodeWidth}px;height:${layout.nodeHeight}px"><span>${role}</span><strong>${m(node.label)}</strong></button>`;
       }).join("")}</div></div>
-      <div class="lineage-relation-list" aria-label="${zh ? "研究关系" : "Research relationships"}">${overview.edges.map(edge => `<button data-lineage-edge="${e(edge.id)}" aria-pressed="false" aria-controls="lineage-detail"><span>${e(overview.nodes.find(node => node.id === edge.from)!.term)} → ${e(overview.nodes.find(node => node.id === edge.to)!.term)}</span>${e(edge.label)}</button>`).join("")}</div>
+      <div class="lineage-relation-list" aria-label="${zh ? "研究关系" : "Research relationships"}">${overview.edges.map(edge => `<button data-lineage-edge="${e(edge.id)}" aria-pressed="false" aria-controls="lineage-detail"><span>${e(overview.nodes.find(node => node.id === edge.from)!.term)} → ${e(overview.nodes.find(node => node.id === edge.to)!.term)}</span> ${e(edge.label)}</button>`).join("")}</div>
       <div id="lineage-detail" class="lineage-detail" aria-live="polite">${overview.nodes.map(node => {
         const concept = report.version === 2 ? report.background?.concepts.find(item => item.id === node.conceptId) : undefined;
         const original = report.version === 2 ? report.background?.sources.find(item => item.id === concept?.paperSourceId) : undefined;

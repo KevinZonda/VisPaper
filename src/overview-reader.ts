@@ -12,7 +12,7 @@ export function mountOverview(container: HTMLElement, report: Report): () => voi
   const board = root.querySelector<HTMLElement>(".lineage-board")!;
   const svg = root.querySelector<SVGSVGElement>(".lineage-links")!;
   const layout = (): void => {
-    const positions = layoutDiagram(diagram, scroll.clientWidth);
+    const positions = layoutDiagram(diagram, scroll.clientWidth, "compact");
     board.style.width = `${positions.width}px`; board.style.height = `${positions.height}px`;
     svg.setAttribute("width", String(positions.width)); svg.setAttribute("height", String(positions.height));
     svg.setAttribute("viewBox", `0 0 ${positions.width} ${positions.height}`);

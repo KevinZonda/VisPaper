@@ -4,7 +4,9 @@ export const diagramNodeWidth = 210;
 export const diagramNodeHeight = 128;
 
 /** Deterministic layered layout; feedback edges and cycles keep all nodes visible. */
-export function layoutDiagram(diagram: Diagram, availableWidth = Infinity) {
+export function layoutDiagram(diagram: Diagram, availableWidth = Infinity, density: "standard" | "compact" = "standard") {
+  const compact = density === "compact";
+  const baseWidth = compact ? 160 : diagramNodeWidth;
   const levels = new Map(diagram.nodes.map(node => [node.id, 0]));
   const pending = new Map(diagram.nodes.map(node => [node.id, 0]));
   for (const edge of diagram.edges) pending.set(edge.to, (pending.get(edge.to) ?? 0) + 1);
@@ -29,11 +31,16 @@ export function layoutDiagram(diagram: Diagram, availableWidth = Infinity) {
   }
   const rows = Math.max(...[...groups.values()].map(group => group.length));
   const lastLevel = Math.max(...groups.keys());
-  const vertical = 120 + (lastLevel + 1) * diagramNodeWidth + lastLevel * 92 > availableWidth;
-  const majorPadding = 60, minorPadding = 16, levelGap = vertical ? 64 : 92, siblingGap = vertical ? 20 : 64;
-  const nodeWidth = vertical ? Math.max(104, Math.min(diagramNodeWidth, Math.floor((availableWidth - minorPadding * 2 - siblingGap * (rows - 1)) / rows))) : diagramNodeWidth;
+  const hasSideLoop = diagram.edges.some(edge => levels.get(edge.from) === levels.get(edge.to));
+  const majorPadding = compact && !hasSideLoop ? 18 : 60, minorPadding = compact ? 14 : 16;
+  const horizontalGap = compact ? 56 : 92;
+  const vertical = majorPadding * 2 + (lastLevel + 1) * baseWidth + lastLevel * horizontalGap > availableWidth;
+  const levelGap = vertical ? (compact ? 40 : 64) : horizontalGap, siblingGap = compact ? 16 : vertical ? 20 : 64;
+  const nodeWidth = vertical ? Math.max(104, Math.min(baseWidth, Math.floor((availableWidth - minorPadding * 2 - siblingGap * (rows - 1)) / rows))) : baseWidth;
   const maxLabelUnits = Math.max(...diagram.nodes.map(node => [...node.label].reduce((sum, char) => sum + (char.codePointAt(0)! > 255 ? 1 : 0.6), 0)));
-  const nodeHeight = Math.max(vertical ? 96 : diagramNodeHeight, Math.ceil(maxLabelUnits / ((nodeWidth - 28) / 13)) * 23 + 28);
+  const labelWidth = (nodeWidth - (compact ? 24 : 28)) / (compact ? 14 : 13);
+  const nodeHeight = Math.max(compact ? 72 : vertical ? 96 : diagramNodeHeight,
+    Math.ceil(maxLabelUnits / labelWidth) * (compact ? 20 : 23) + (compact ? 44 : 28));
   const nodes = [...groups.entries()].flatMap(([level, group]) => group.map((node, index) => {
     const sibling = index + (rows - group.length) / 2;
     return {

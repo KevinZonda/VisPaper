@@ -13,6 +13,8 @@ import { applyRevision } from "../src/revision.js";
 import { explainPaper } from "../src/pipeline.js";
 import { overviewSourceContext } from "../src/overview.js";
 import { resolveReference } from "../src/background-source.js";
+import { layoutDiagram } from "../src/diagram.js";
+import type { Diagram } from "../src/schema.js";
 import type { AIProvider } from "../src/providers.js";
 
 let root: string, base: ReportV2;
@@ -23,6 +25,27 @@ before(async () => {
 });
 after(async () => { await rm(root, { recursive: true, force: true }); });
 const metadata = "Alice Example and Bob Example. Fictional Research Lab. Teaching version 2026.";
+
+test("compact lineage keeps a three-node overview short and usable on desktop and mobile", () => {
+  const diagram: Diagram = { kind: "diagram", label: "Research lineage", note: "Layout fixture", evidenceIds: ["e1"],
+    nodes: ["PPO", "DPO", "GPO"].map(label => ({ id: label, label, detail: label, evidenceIds: ["e1"] })),
+    edges: ["PPO", "DPO"].map(from => ({ from, to: "GPO", label: "Uses", evidenceIds: ["e1"] })),
+  };
+  const standard = layoutDiagram(diagram), compact = layoutDiagram(diagram, 800, "compact");
+  assert.equal(standard.nodeWidth, 210); assert.equal(standard.nodeHeight, 128);
+  assert.ok(compact.height < standard.height * 0.6, "An overview should not occupy a full screen");
+  assert.ok(compact.height < 220); assert.ok(compact.width < 450);
+  for (const layout of [compact, layoutDiagram(diagram, 300, "compact")]) {
+    assert.equal(layout.nodes.length, 3); assert.equal(layout.edges.length, 2);
+    assert.ok(layout.nodeWidth >= 104 && layout.nodeHeight >= 64, "Labels remain readable and easy to select");
+    for (const [i, a] of layout.nodes.entries()) for (const b of layout.nodes.slice(i + 1))
+      assert.ok(a.x + layout.nodeWidth <= b.x || b.x + layout.nodeWidth <= a.x ||
+        a.y + layout.nodeHeight <= b.y || b.y + layout.nodeHeight <= a.y, "Nodes must not overlap");
+  }
+  assert.ok(layoutDiagram(diagram, 300, "compact").width <= 300);
+  const long = structuredClone(diagram); long.nodes[0]!.label = "马尔可夫决策过程与按步优势的蒙特卡洛估计";
+  assert.ok(layoutDiagram(long, 300, "compact").nodeHeight > compact.nodeHeight, "Long labels grow instead of clipping");
+});
 function fixture(): ReportV2 {
   const report = structuredClone(base);
   report.source.pages.push({ number: 5, text: metadata });
