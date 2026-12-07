@@ -7,6 +7,7 @@ import { anthropicMessagesApi } from "@earendil-works/pi-ai/api/anthropic-messag
 import type { PiProfile } from "./config.js";
 import type { AIProvider, CompletionRequest, CompletionResult } from "./providers.js";
 import { codexSchema, parseJSON } from "./providers.js";
+import { decodeStructuredOutput } from "./structured-output.js";
 import { redact } from "./process.js";
 import { readFile, stat } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -18,7 +19,7 @@ const systemPrompt = "You are VisPaper's embedded research explanation worker. U
 export class PiProvider implements AIProvider {
   readonly runtime = "pi" as const;
   constructor(private readonly options: PiProfile, public readonly name: string) {}
-  get cacheKey(): string { return JSON.stringify({ version: "1.8.0", adapter: 2, systemPrompt, name: this.name, ...this.options }); }
+  get cacheKey(): string { return JSON.stringify({ version: "1.8.0", adapter: 3, systemPrompt, name: this.name, ...this.options }); }
   get sourceBudgetBytes(): number {
     const model = this.resolve().model;
     // One source byte per token is deliberately conservative; reserve room for tools and output.
@@ -86,7 +87,7 @@ export class PiProvider implements AIProvider {
       name: tool.name, label: tool.name, description: tool.description,
       parameters: codexSchema(tool.parameters) as Record<string, unknown>, executionMode: "sequential",
       execute: async (_id, args, toolSignal) => {
-        const result = await tool.execute(args, toolSignal);
+        const result = await tool.execute(decodeStructuredOutput(args, tool.parameters), toolSignal);
         return { content: [{ type: "text", text: JSON.stringify(result.data) },
           ...(result.image && model.input.includes("image") ? [{ type: "image" as const, ...result.image }] : [])], details: {} };
       },
@@ -97,7 +98,8 @@ export class PiProvider implements AIProvider {
       executionMode: "sequential",
       execute: async (_id, args) => {
         if (submitted !== undefined) throw new Error("A result was already submitted");
-        const candidate = request.acceptCandidate?.(args) ?? { value: args, errors: [] };
+        const value = decodeStructuredOutput(args, request.schema!);
+        const candidate = request.acceptCandidate?.(value) ?? { value, errors: [] };
         if (candidate.errors.length) return { content: [{ type: "text", text: JSON.stringify({ valid: false, errors: candidate.errors.slice(0, 30) }) }], details: {}, isError: true };
         submitted = JSON.stringify(candidate.value);
         return { content: [{ type: "text", text: "Result submitted for independent validation." }], details: {}, terminate: true };
@@ -148,7 +150,8 @@ export class PiProvider implements AIProvider {
         if (request.acceptCandidate && message.stopReason === "stop" && !message.content.some(block => block.type === "toolCall")) {
           try {
             const text = message.content.filter(block => block.type === "text").map(block => block.text).join("\n");
-            const candidate = request.acceptCandidate(parseJSON(text));
+            const parsed = parseJSON(text);
+            const candidate = request.acceptCandidate(request.schema ? decodeStructuredOutput(parsed, request.schema) : parsed);
             if (!candidate.errors.length) { submitted = JSON.stringify(candidate.value); return { action: "end" }; }
             completionErrors = candidate.errors;
           } catch (error) { completionErrors = [error instanceof Error ? error.message : String(error)]; }

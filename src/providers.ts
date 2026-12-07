@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runProcess, redact } from "./process.js";
 import type { AgentRun } from "./agent-run.js";
+import { strictOutputSchema, decodeStructuredOutput } from "./structured-output.js";
 
 export interface DomainTool {
   name: string;
@@ -41,22 +42,7 @@ export interface ProviderOptions {
   timeoutMs?: number;
 }
 
-// Zod's discriminated unions emit oneOf. Codex's strict structured output
-// accepts anyOf; these branches remain exclusive because each has a distinct
-// literal kind. Local Zod validation still enforces the original schema.
-export function codexSchema(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(codexSchema);
-  if (value && typeof value === "object")
-    return Object.fromEntries(
-      Object.entries(value)
-        .filter(([key]) => key !== "$schema")
-        .map(([key, child]) => [
-          key === "oneOf" ? "anyOf" : key,
-          codexSchema(child),
-        ]),
-    );
-  return value;
-}
+export const codexSchema = strictOutputSchema;
 
 export function mcodeSchema(
   value: Record<string, unknown>,
@@ -147,6 +133,7 @@ export class CliProvider implements AIProvider {
   ) {}
   get cacheKey(): string {
     return JSON.stringify({
+      adapter: 2,
       name: this.name,
       backend: this.backend,
       command: this.options.command,
@@ -213,6 +200,8 @@ export class CliProvider implements AIProvider {
       }
       if (!text.trim())
         throw new Error(`${this.name} returned an empty answer`);
+      if (this.backend === "codex" && request.schema)
+        text = JSON.stringify(decodeStructuredOutput(parseJSON(text), request.schema));
       return {
         text: text.trim(),
         provider: this.name,

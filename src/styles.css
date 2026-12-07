@@ -1149,3 +1149,62 @@ dialog pre {
 .diagram-relations li { margin: 15px 0; }
 .diagram-relations p { margin: 0 0 8px; }
 .table-scroll:focus-visible, .diagram-scroll:focus-visible, .diagram-node:focus-visible { outline: 3px solid #d88753; outline-offset: 3px; }
+
+/* Research areas and progressive method reading */
+.domain-0 { --domain-color: #397f70; }
+.domain-1 { --domain-color: #7475b4; }
+.domain-2 { --domain-color: #ba7d3c; }
+.domain-3 { --domain-color: #b5637d; }
+.domain-4 { --domain-color: #598aa8; }
+.domain-5 { --domain-color: #8a8750; }
+.lineage-controls, .lineage-domains { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 18px 0; }
+.lineage-controls button { padding: 7px 12px; border: 1px solid var(--line); border-radius: 6px; background: transparent; font-size: 12px; }
+.lineage-controls button[aria-pressed=true] { color: var(--paper); background: var(--ink); border-color: var(--ink); }
+.lineage-domains button { display: inline-flex; gap: 7px; align-items: center; padding: 6px 9px; border: 1px solid var(--line); border-radius: 18px; background: var(--white); font-size: 11px; }
+.lineage-domains button.active { border-color: var(--domain-color); }
+.lineage-domains i, .lineage-domain-dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--domain-color); display: inline-block; flex-shrink: 0; }
+.lineage-domains small { color: var(--muted); font-size: 10px; }
+.lineage-distance-note { padding: 0 18px; font-size: 11px; color: var(--muted); }
+.lineage-domain-region { fill: var(--domain-color); fill-opacity: .065; stroke: var(--domain-color); stroke-opacity: .55; stroke-width: 1.5; pointer-events: none; }
+.lineage-domain-region.active { fill-opacity: .16; stroke-width: 2.5; }
+.lineage-background-edge { stroke-dasharray: 5 5; }
+.lineage-domain-dots { display: flex; gap: 4px; margin-top: 3px; }
+.lineage-domain-selected .lineage-node:not(.domain-match) { opacity: .4; }
+.lineage-domain-selected .lineage-node.domain-match { border-width: 2px; }
+.lineage-domain-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.lineage-domain-tag { font-size: 10px; color: var(--domain-color); border: 1px solid var(--line); border-radius: 20px; padding: 2px 9px; }
+.lineage-domain-members { display: flex; flex-wrap: wrap; gap: 8px; }
+.lineage-domain-members button { font-size: 12px; padding: 6px 10px; background: var(--wash); border: 1px solid var(--line); border-radius: 4px; }
+.lineage-method-link { display: block; width: fit-content; font-size: 12px; text-decoration: underline; text-underline-offset: 4px; margin: 14px 0; }
+.method-walkthrough { margin: 28px 0; }
+.method-overview { font-size: 16px; line-height: 2; }
+.method-running-example { padding: 20px 24px; border-left: 3px solid var(--warm); background: #f7f1e7; border-radius: 0 8px 8px 0; margin: 24px 0; }
+.method-running-example > span { color: #8b623f; font-size: 10px; letter-spacing: 1px; }
+.method-running-example h3 { font-size: 18px; margin: 6px 0; font-weight: 550; }
+.method-running-example p { font-size: 14px; line-height: 1.95; }
+.method-terms { margin: 20px 0; border-bottom: 1px solid var(--line); padding-bottom: 16px; }
+.method-terms summary { font-size: 13px; cursor: pointer; }
+.method-terms dl { font-size: 13px; }
+.method-terms dt { font-weight: 600; margin-top: 14px; }
+.method-terms dd { margin: 3px 0 0; line-height: 1.9; }
+.method-step-nav { display: flex; gap: 8px; overflow-x: auto; padding: 8px 0 16px; }
+.method-step-nav button { flex: 0 0 135px; padding: 12px; text-align: left; border: 1px solid var(--line); background: var(--white); border-radius: 7px; font-size: 12px; line-height: 1.6; }
+.method-step-nav span { display: block; color: var(--muted); font-size: 10px; margin-bottom: 3px; }
+.method-step-nav [aria-pressed=true] { border-color: var(--accent); background: var(--wash); }
+.method-step { border: 1px solid var(--line); border-radius: 10px; padding: 24px; margin: 0 0 18px; scroll-margin-top: 20px; background: var(--white); }
+.method-step h3 { margin: 6px 0 22px; font-size: 22px; font-weight: 550; line-height: 1.5; }
+.method-step-number { font-size: 10px; color: var(--warm); letter-spacing: 1px; margin: 0; }
+.method-step dl { margin: 0; }
+.method-step dl > div { display: grid; grid-template-columns: 110px 1fr; gap: 14px; padding: 14px 0; border-top: 1px solid var(--line); }
+.method-step dt { font-size: 11px; color: var(--muted); padding-top: 4px; }
+.method-step dd { margin: 0; font-size: 15px; line-height: 1.95; }
+.method-example-state { margin: 18px 0; border-radius: 7px; padding: 16px 18px; background: var(--wash); }
+.method-example-state strong { font-size: 11px; color: var(--accent); }
+.method-example-state p { margin: 6px 0 0; font-size: 14px; line-height: 1.95; }
+.method-controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 18px 0; }
+.method-controls button { padding: 8px 12px; border: 1px solid var(--line); background: transparent; border-radius: 5px; font-size: 12px; }
+.method-controls span { color: var(--muted); font-size: 11px; }
+.method-technical { border-top: 1px solid var(--line); margin-top: 32px; padding-top: 18px; }
+.method-technical > summary { font-size: 13px; cursor: pointer; color: var(--accent); padding-bottom: 10px; }
+@media(max-width:600px) { .method-step { padding: 18px; } .method-step h3 { font-size: 19px; } .method-step dl > div { grid-template-columns: 1fr; gap: 4px; } .method-running-example { padding: 16px 18px; } .method-step-nav button { flex-basis: 125px; } .method-controls button { min-height: 44px; } }
+@media print { .method-step[hidden] { display: block !important; } .method-controls, .method-step-nav, .lineage-controls { display: none; } }

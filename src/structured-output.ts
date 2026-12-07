@@ -1,0 +1,86 @@
+type Schema = Record<string, unknown>;
+const object = (value: unknown): value is Schema => value !== null && typeof value === "object" && !Array.isArray(value);
+
+function dereference(schema: Schema, root: Schema): Schema {
+  if (typeof schema.$ref !== "string" || !schema.$ref.startsWith("#/")) return schema;
+  let resolved: unknown = root;
+  for (const part of schema.$ref.slice(2).split("/"))
+    resolved = object(resolved) ? resolved[part.replace(/~1/g, "/").replace(/~0/g, "~")] : undefined;
+  return object(resolved) ? { ...resolved, ...Object.fromEntries(Object.entries(schema).filter(([key]) => key !== "$ref")) } : schema;
+}
+
+/** Structural branch selection; the original Zod schema still validates all constraints. */
+function matches(value: unknown, raw: unknown, root: Schema): boolean {
+  if (typeof raw === "boolean") return raw;
+  if (!object(raw)) return true;
+  const schema = dereference(raw, root);
+  if ("const" in schema && value !== schema.const) return false;
+  if (Array.isArray(schema.enum) && !schema.enum.includes(value)) return false;
+  const branches = schema.anyOf ?? schema.oneOf;
+  if (Array.isArray(branches) && !branches.some(branch => matches(value, branch, root))) return false;
+  const types = Array.isArray(schema.type) ? schema.type : schema.type ? [schema.type] : [];
+  if (types.length && !types.some(type => type === "null" ? value === null
+    : type === "object" ? object(value) : type === "array" ? Array.isArray(value)
+    : type === "integer" ? Number.isInteger(value) : typeof value === type)) return false;
+  if (object(value) && object(schema.properties)) {
+    if (Array.isArray(schema.required) && schema.required.some(key => typeof key === "string" && !(key in value))) return false;
+    for (const [key, child] of Object.entries(value)) {
+      if (!(key in schema.properties)) { if (schema.additionalProperties === false) return false; }
+      else if (!matches(child, schema.properties[key], root)) return false;
+    }
+  }
+  if (Array.isArray(value) && schema.items && !value.every(item => matches(item, schema.items, root))) return false;
+  return true;
+}
+
+/** OpenAI strict output requires closed objects and every property in required. */
+export function strictOutputSchema(value: unknown): unknown {
+  if (!object(value)) return value;
+  const converted: Schema = { ...value };
+  delete converted.$schema;
+  for (const key of ["$defs", "definitions", "patternProperties"])
+    if (object(value[key])) converted[key] = Object.fromEntries(Object.entries(value[key]).map(([name, child]) => [name, strictOutputSchema(child)]));
+  for (const key of ["items", "additionalProperties", "not", "if", "then", "else"])
+    if (object(value[key])) converted[key] = strictOutputSchema(value[key]);
+  for (const key of ["allOf", "anyOf", "oneOf", "prefixItems"])
+    if (Array.isArray(value[key])) {
+      converted[key === "oneOf" ? "anyOf" : key] = value[key].map(strictOutputSchema);
+      if (key === "oneOf") delete converted.oneOf;
+    }
+  if (object(value.properties)) {
+    const required = new Set(Array.isArray(value.required) ? value.required : []);
+    converted.properties = Object.fromEntries(Object.entries(value.properties).map(([key, child]) => {
+      const schema = strictOutputSchema(child);
+      return [key, required.has(key) ? schema : { anyOf: [schema, { type: "null" }] }];
+    }));
+    converted.required = Object.keys(value.properties);
+    converted.additionalProperties = false;
+  }
+  return converted;
+}
+
+/** Undo only nullable placeholders introduced for omitted optional properties. */
+export function decodeStructuredOutput(value: unknown, schema: Schema): unknown {
+  function decode(input: unknown, raw: unknown): unknown {
+    if (!object(raw)) return input;
+    const node = dereference(raw, schema);
+    const branches = node.anyOf ?? node.oneOf;
+    if (Array.isArray(branches)) {
+      for (const branch of branches) {
+        const candidate = decode(input, branch);
+        if (matches(candidate, branch, schema)) return candidate;
+      }
+    }
+    if (Array.isArray(input) && node.items) return input.map(item => decode(item, node.items));
+    if (object(input) && object(node.properties)) {
+      const properties = node.properties, required = new Set(Array.isArray(node.required) ? node.required : []);
+      return Object.fromEntries(Object.entries(input).flatMap(([key, child]) => {
+        if (!(key in properties)) return [[key, child]];
+        if (child === null && !required.has(key) && !matches(null, properties[key], schema)) return [];
+        return [[key, decode(child, properties[key])]];
+      }));
+    }
+    return input;
+  }
+  return decode(value, schema);
+}
