@@ -39,7 +39,7 @@ function client(bridge: Awaited<ReturnType<typeof startBridge>>) {
 async function terminal(api: ReturnType<typeof client>, id: string): Promise<BridgeJob> {
   for (let i = 0; i < 200; i++) {
     const job = await (await api(`jobs/${id}`)).json() as BridgeJob;
-    if (job.status !== "running") return job;
+    if (job.status !== "running" && job.status !== "queued") return job;
     await setTimeout(10);
   }
   throw new Error("Job did not finish");
@@ -108,7 +108,7 @@ test("URL and PDF jobs preserve reader settings, expose progress, and return por
   assert.equal((await api("jobs", { method: "POST", headers: { "Content-Type": "application/pdf" }, body: "bad" })).status, 400);
 }));
 
-test("jobs reject concurrent submissions, support cancellation and record failures without unhandled rejection", async () => fixture(async ({ start }) => {
+test("jobs deduplicate concurrent submissions, support cancellation and record failures without unhandled rejection", async () => fixture(async ({ start }) => {
   let calls = 0;
   const bridge = await start({ generate: true, execute: async task => {
     calls++;
@@ -118,7 +118,9 @@ test("jobs reject concurrent submissions, support cancellation and record failur
   const api = client(bridge);
   const post = () => api("jobs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: "https://example.org/p.pdf" }) });
   const job = await (await post()).json();
-  assert.equal((await post()).status, 409);
+  const duplicate = await (await post()).json();
+  assert.equal(duplicate.id, job.id); assert.equal(duplicate.reused, true);
+  for (let i = 0; i < 100 && !calls; i++) await setTimeout(10);
   assert.equal((await api(`jobs/${job.id}`, { method: "DELETE" })).status, 202);
   assert.equal((await terminal(api, job.id)).status, "cancelled");
   const failed = await (await post()).json();
@@ -137,7 +139,8 @@ test("original-paper tasks reuse portable results across parents and bridge sess
     await writeFile(join(task.output, "report.portable.json"), text);
   };
   const context = { parentTitle: "Parent one", parentSha256: "b".repeat(64), conceptId: "ppo", conceptTerm: "PPO" };
-  const first = client(await start({ generate: true, execute }));
+  const firstBridge = await start({ generate: true, execute });
+  const first = client(firstBridge);
   const submit = (api: ReturnType<typeof client>, parentTitle: string, language = "zh", url = "https://arxiv.org/abs/1707.06347v2") => api("jobs", { method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ url, language, readingContext: { ...context, parentTitle } }) });
   const initial = await (await submit(first, "Parent one")).json();
@@ -145,6 +148,7 @@ test("original-paper tasks reuse portable results across parents and bridge sess
   const second = await (await submit(first, "Parent two", "zh", "https://arxiv.org/pdf/1707.06347v2.pdf")).json();
   assert.equal(second.reused, true); assert.equal(calls, 1);
   assert.equal((await (await first(`reports/${second.id}`)).json()).readingContext.parentTitle, "Parent two");
+  await firstBridge.close();
   const restarted = client(await start({ generate: true, execute }));
   const reused = await (await submit(restarted, "Parent three")).json();
   assert.equal(reused.reused, true); assert.equal(calls, 1);

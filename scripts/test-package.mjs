@@ -18,7 +18,7 @@ const temp = await mkdtemp(join(tmpdir(), "vispaper installed test "));
 const work = join(temp, "working directory"),
   prefix = join(temp, "installation");
 await mkdir(work, { recursive: true });
-const childEnvironment = { ...process.env, XDG_CONFIG_HOME: join(temp, 'isolated-config') };
+const childEnvironment = { ...process.env, XDG_CONFIG_HOME: join(temp, 'isolated-config'), VISPAPER_STATE_DIR: join(temp, 'isolated-state') };
 // Keep only the host Python selection; do not inherit real model routes.
 try {
   const host = JSON.parse(await readFile(join(process.env.XDG_CONFIG_HOME ?? join(homedir(), '.config'), 'vispaper/config.json'), 'utf8'));

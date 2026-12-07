@@ -2,17 +2,33 @@ export const defaultViewerUrl = "https://papervis.kevinzonda.com/";
 export interface BridgeConnection { endpoint: string; token: string; report?: string }
 export interface BridgeJob {
   id: string;
-  status: "running" | "complete" | "failed" | "cancelled";
+  status: "queued" | "running" | "complete" | "failed" | "cancelled" | "interrupted";
   logs: string[];
   error?: string;
   reused?: boolean;
+  label?: string;
+  createdAt?: string;
+  startedAt?: string;
+  endedAt?: string;
+  attempts?: number;
+  position?: number;
+  libraryId?: string;
 }
+export interface ReadingPosition { anchor: string; label?: string; blockIndex?: number; offset: number; progress: number }
+export interface LibraryEntry {
+  id: string; paperId: string; title: string; paperTitle: string; authors: string[]; concepts: string[];
+  language: "zh" | "en"; audience: string; minutes: number; generatedAt: string; addedAt: string;
+  lastReadAt?: string; position?: ReadingPosition; completed: boolean; opens: number;
+}
+export interface QueueState { paused: boolean; concurrency: number; running: number; waiting: number; error?: string }
 export interface BridgeSession {
-  protocol: 1;
+  protocol: 2;
   generate: boolean;
   reader: { audience: string; minutes: number; language: "zh" | "en" };
   pipeline: { excerpts: string; analysis: string; narrative: string; review: string | null };
   jobs: BridgeJob[];
+  queue: QueueState;
+  initialLibraryId?: string;
 }
 export function validateEndpoint(value: string): string {
   const url = new URL(value);

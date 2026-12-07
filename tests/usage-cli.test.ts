@@ -33,7 +33,7 @@ test("CLI Pi statistics stay on stderr and persist in run.json without contamina
       agent: { mode: "staged", maxRevisions: 0 },
     }));
     const result = await runProcess(process.execPath, [resolve("node_modules/tsx/dist/cli.mjs"), resolve("src/cli.ts"),
-      "review", join(original, "report.json"), "--config", config, "--out", output, "--format", "json", "--json"],
+      "review", join(original, "report.json"), "--config", config, "--out", output, "--state-dir", join(root, "state"), "--format", "json", "--json"],
       { cwd: root, timeoutMs: 15000 });
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(JSON.parse(result.stdout).output, output);

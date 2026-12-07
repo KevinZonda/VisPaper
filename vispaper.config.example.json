@@ -10,6 +10,10 @@
     "writer": { "backend": "codex", "timeoutMs": 180000 },
     "reviewer": { "backend": "mcode", "timeoutMs": 120000 }
   },
+  "queue": {
+    "concurrency": 2,
+    "providerConcurrency": { "writer": 1, "reviewer": 1 }
+  },
   "pipeline": {
     "excerpts": "reader",
     "analysis": "reader",

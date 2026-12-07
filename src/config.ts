@@ -49,6 +49,10 @@ const layerSchema = z
     reader: readerOptions.optional(),
     providers: z.record(profileName, providerOptions).optional(),
     pipeline: bindings.optional(),
+    queue: z.object({
+      concurrency: z.number().int().min(1).max(8).optional(),
+      providerConcurrency: z.record(profileName, z.number().int().min(1).max(8)).optional(),
+    }).strict().optional(),
     agent: z.object({
       mode: z.enum(["auto", "staged", "loop"]).optional(),
       maxSteps: z.number().int().min(1).max(1000).optional(),
@@ -101,6 +105,7 @@ export interface Config {
   providers: Record<string, ProviderProfile>;
   pipeline: PipelineBindings;
   agent: AgentLimits;
+  queue: { concurrency: number; providerConcurrency: Record<string, number> };
 }
 export interface PipelineOverrides {
   provider?: string;
@@ -165,6 +170,7 @@ export function normalizeConfig(layers: Layer[]): Config {
     },
     providers: {},
     agent: { ...defaultAgentLimits },
+    queue: { concurrency: 2, providerConcurrency: {} },
     pipeline: {
       excerpts: "kimi",
       analysis: "kimi",
@@ -176,6 +182,8 @@ export function normalizeConfig(layers: Layer[]): Config {
     if (layer.python !== undefined) config.python = layer.python;
     Object.assign(config.reader, layer.reader);
     Object.assign(config.agent, layer.agent);
+    if (layer.queue?.concurrency !== undefined) config.queue.concurrency = layer.queue.concurrency;
+    Object.assign(config.queue.providerConcurrency, layer.queue?.providerConcurrency);
     for (const [name, options] of Object.entries(layer.providers ?? {})) {
       const previous = Object.hasOwn(raw, name) ? raw[name] : undefined;
       // A backend change must not reuse the previous executable or model.

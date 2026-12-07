@@ -30,7 +30,7 @@ Report
 
 `src/report.ts` 在导入和导出边界校验完整的 v1/v2 Report，再复用生成阶段的证据与叙事检查。Viewer 只接受图片已内嵌的便携报告，图片类型限 JPEG、PNG 和 WebP；CLI 从报告目录读取图片，并检查真实路径，拒绝越界文件和符号链接。模型输出与导入 JSON 均不能提供执行代码。
 
-`npm run build:viewer` 生成 `dist/viewer/`，只需要 Node 与开发依赖。阅读器、样式和可视化库打包到静态文件中，不依赖模型 CLI、Python、后端或 CDN。内置教学示例由本地固定数据生成；用户选择的报告通过 File API 读取，不会上传，也不会写入持久化浏览器存储。发布时只需上传该目录，`.github/workflows/viewer-pages.yml` 提供 GitHub Pages 工作流。
+`npm run build:viewer` 生成 `dist/viewer/`，只需要 Node 与开发依赖。阅读器、样式和可视化库打包到静态文件中，不依赖模型 CLI、Python、后端或 CDN。内置教学示例由本地固定数据生成；用户选择的报告通过 File API 读取，未连接 Agent 时只保留在内存，连接后保存到本地书架，不写入持久化浏览器存储。发布时只需上传该目录，`.github/workflows/viewer-pages.yml` 提供 GitHub Pages 工作流。
 
 CLI 默认导出离线 HTML 和 `report.portable.json`。`--format json` 跳过 HTML 生成，`export` 将已有报告及其图片打包为便携 JSON；两者不改变模型与证据校验流程。可编辑的 `report.json` 继续使用相对图片路径。
 
@@ -96,7 +96,21 @@ ACP 可以统一外部 agent 会话，但仍需处理能力差异、认证和权
 
 Report v2 的可选 `background` 包含概念卡片和实际引用过的原论文页面文本，不嵌入外部页面图片。原六段结构与 v1 导入保持兼容。`background-html.ts` 和 `concept-reader.ts` 提供概念列表、正文术语标记、键盘可操作的侧栏/移动端底部对话框，以及出处展开。匹配不改写数据，也不进入公式、代码、引文或已有交互控件。
 
-只有明确点击原论文解读按钮，Viewer 才经现有桥接提交任务。`readingContext` 记录父论文标题、SHA-256 和进入的概念。桥接复用相同论文版本、读者与连接配置的 `.library/` 结果；失败和取消任务不缓存。完成任务不会切走当前论文，再次点击才打开结果。Viewer 内存中保存最近三层父报告与阅读位置，切换报告仍清理图表、观察器与事件。静态和离线阅读不依赖桥接；生成任务需要本机服务。
+只有明确点击原论文解读按钮，Viewer 才经现有桥接提交任务。`readingContext` 记录父论文标题、SHA-256 和进入的概念。桥接通过持久化队列复用相同论文版本、读者与连接配置的已完成结果，同时兼容旧输出目录中的 `.library/` 缓存。完成任务不会切走当前论文，再次点击才打开结果。Viewer 内存中保存最近三层父报告与阅读位置，切换报告仍清理图表、观察器与事件。静态和离线阅读不依赖桥接；生成任务需要本机服务。
+
+## 本地书架与持久化调度
+
+`library.ts` 在状态目录保存 `library.json` 元数据与 `reports/<id>.json` 便携快照。身份由原文、生成时间、连接、读者、分析与叙事等数据决定；同一论文的不同读者版本保留为不同条目。进入某篇前作的父阅读上下文不参与快照身份。搜索只读标题、作者和概念等本地元数据；目录导入必须通过 CLI 明确指定，不遍历目录符号链接。原输出目录移动后，书架仍可读取完整快照。
+
+`reading-position.ts` 用稳定章节 ID、内容块序号及视口偏移记录阅读位置，结构缺失时用整体进度降级。`viewer.ts` 在滚动停顿、切换报告和页面退出时保存；展开书架期间暂停记录，避免书架滚动覆盖论文位置。手动已读状态与滚动进度分开。静态文件独立阅读不记录本地历史。
+
+`task-queue.ts` 保存任务输入、有效连接配置、读者设置、输出路径、状态、有限日志和书架 ID。默认 2 个任务并行，上限可配置为 1–8；最多 100 个排队或运行中的任务。状态包括 queued、running、complete、failed、cancelled、interrupted。每个任务有独立 AbortController，取消不会影响其他任务。暂停只阻止新任务启动。停止或异常退出后，原 running 任务标记为 interrupted，待用户重试；queued 任务保留。重试复用原输出目录中的阶段缓存，不自动重试模型失败。
+
+`local-state.ts` 提供原子 JSON 替换与进程锁。生成 Agent 独占队列调度锁，已退出的锁持有者可恢复；只读连接重新读取队列文件。书架修改使用短锁，支持 CLI 与 Agent 同时加入报告。持久化失败暂停启动新任务，并向网页显示错误。任务先保存到磁盘再启动，完成后先注册通过验证的便携报告，才标记完成。快照与队列文件使用 0600 权限。
+
+`provider-limiter.ts` 在多个论文任务间按连接名称共享模型调用额度；`queue.providerConcurrency` 单独限制指定连接，否则随总并行数调整。入队时固定配置，后续编辑配置文件不会改变已有任务；凭证在实际调用时从指定环境变量或文件读取。公共任务响应不包含内部路径、执行命令或完整配置。
+
+`bridge.ts` 通过协议 2 暴露 library、reading、queue 与 jobs API，延续逐次启动令牌、loopback Host 和 Viewer Origin 检查。`viewer-workspace.ts` 显示书架、最近阅读、队列和逐项操作；`viewer-bridge.ts` 支持多链接或多 PDF 入队并轮询状态。完成任务只更新书架，不自动导航。线上 Viewer 的兼容标记不匹配时，CLI 使用包内页面。状态目录默认为 XDG_DATA_HOME/vispaper 或 ~/.local/share/vispaper，可用 VISPAPER_STATE_DIR / --state-dir 替换。
 
 ## 00 作者与知识脉络
 

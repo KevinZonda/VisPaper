@@ -31,6 +31,8 @@ export function parseReport(value: unknown, portable = false, allowDraft = false
     "import-title", "guide-title",
     "concept-dialog", "concept-title", "close-concept", "concepts-title", "return-parent",
     "research-overview", "lineage-detail", "lineage-arrow",
+    "workspace-panel", "workspace-content", "workspace-list", "workspace-summary", "workspace-status",
+    "library-search", "queue-controls", "queue-concurrency", "queue-pause", "queue-tab-count", "workspace-close",
     ...(report.version === 2 ? report.background?.concepts.map(concept => `concept-${concept.id}`) ?? [] : []),
     ...report.narrative.sections.map(s => s.id),
     ...visualEntries(report.narrative).flatMap(({ id, visual }) =>

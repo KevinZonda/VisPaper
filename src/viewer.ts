@@ -2,6 +2,9 @@ import { parseReport } from "./report.js";
 import { renderReportBody } from "./report-html.js";
 import { mountReader } from "./reader.js";
 import { mountBridge } from "./viewer-bridge.js";
+import type { Report } from "./schema.js";
+import type { LibraryEntry, ReadingPosition } from "./bridge-protocol.js";
+import { captureReadingPosition, restoreReadingPosition } from "./reading-position.js";
 
 const input = document.querySelector<HTMLInputElement>("#report-file")!;
 const home = document.querySelector<HTMLElement>("#viewer-home")!;
@@ -13,10 +16,42 @@ const maxBytes = 100 * 1024 * 1024;
 let dispose: (() => void) | undefined;
 let request = 0;
 let currentText: string | undefined;
+let currentReport: Report | undefined;
+let reading: LibraryEntry | undefined;
+let restoring = false;
+let workspaceOpen = false, workspacePosition: ReadingPosition | undefined;
+let readingTimer: ReturnType<typeof setTimeout> | undefined;
 const parents: { text: string; label: string; scroll: number; hash: string; anchor?: { selector: string; top: number } }[] = [];
 
-async function openReport(read: () => Promise<string>, label: string, navigation: "new" | "child" | "back" = "new"): Promise<boolean> {
+async function saveReading(keepalive = false): Promise<void> {
+  clearTimeout(readingTimer);
+  if (!reading || restoring || workspaceOpen || root.hidden) return;
+  const entry = reading, position = captureReadingPosition(root);
+  try {
+    const saved = await bridge.saveReading(entry.id, position, undefined, keepalive);
+    if (reading?.id === entry.id && saved) { reading = saved; readingControls(); }
+  }
+  catch { /* Reading remains usable when the local service disconnects. */ }
+}
+function readingControls(): void {
+  const library = root.querySelector<HTMLButtonElement>("[data-open-library]");
+  if (library) library.hidden = !bridge.connected();
+  const complete = root.querySelector<HTMLButtonElement>("[data-toggle-read]");
+  if (!complete) return;
+  complete.hidden = !reading;
+  complete.textContent = reading?.completed ? "标记未读" : "标记已读";
+  complete.onclick = () => {
+    if (!reading) return;
+    const id = reading.id; complete.disabled = true;
+    void bridge.saveReading(id, captureReadingPosition(root), !reading.completed).then(value => {
+      if (reading?.id === id && value) reading = value;
+      readingControls();
+    }).catch(error => { status.textContent = `阅读状态未保存：${String(error)}`; }).finally(() => { complete.disabled = false; });
+  };
+}
+async function openReport(read: () => Promise<string>, label: string, navigation: "new" | "child" | "back" = "new", libraryId?: string): Promise<boolean> {
   const current = ++request;
+  await saveReading();
   errorBox.hidden = true;
   status.textContent = `正在打开 ${label}…`;
   try {
@@ -28,14 +63,17 @@ async function openReport(read: () => Promise<string>, label: string, navigation
     catch { throw new Error("文件不是有效的 JSON。请选择 VisPaper 生成的讲解文件。"); }
     const report = parseReport(value, true);
     const html = renderReportBody(report, true);
+    const tracked = await bridge.trackReport(report, libraryId);
+    if (current !== request) return false;
     if (navigation === "child" && currentText) {
-      const sections = [...root.querySelectorAll<HTMLElement>(".orientation,.paper-section,#verification")];
+      const sections = [...root.querySelectorAll<HTMLElement>(".overview-section,.orientation,.paper-section,#verification")];
       const section = sections.filter(section => section.getBoundingClientRect().top <= 0).at(-1) ?? sections[0];
       parents.push({ text: currentText, label: document.title, scroll: scrollY, hash: location.hash,
         anchor: section ? { selector: section.id ? `#${section.id}` : ".orientation", top: section.getBoundingClientRect().top } : undefined });
       if (parents.length > 3) parents.shift();
     } else if (navigation === "new") parents.length = 0;
     currentText = text;
+    currentReport = report; reading = tracked; restoring = true;
     dispose?.();
     root.innerHTML = html;
     root.hidden = false;
@@ -58,9 +96,17 @@ async function openReport(read: () => Promise<string>, label: string, navigation
     };
     document.documentElement.lang = report.reader.language === "zh" ? "zh-CN" : "en";
     document.title = `${report.narrative.title} · VisPaper`;
+    bridge.hideWorkspace();
     // A previous paper's anchor must not select an unrelated section in this one.
     history.replaceState(null, "", location.pathname + location.search);
     window.scrollTo({ top: 0, behavior: "instant" });
+    readingControls();
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (current !== request) return;
+      if (navigation !== "back" && tracked?.position) restoreReadingPosition(root, tracked.position);
+      restoring = false;
+      clearTimeout(readingTimer); readingTimer = setTimeout(() => void saveReading(), 900);
+    }));
     status.textContent = "";
     return true;
   } catch (error) {
@@ -124,4 +170,28 @@ document.addEventListener("drop", (event) => {
   else void openReport(async () => { throw new Error("请一次导入一份 JSON 讲解。"); }, "文件");
 });
 
-const bridge = mountBridge(openReport);
+const bridge = mountBridge((read, label, libraryId) => openReport(read, label, "new", libraryId));
+addEventListener("scroll", () => {
+  if (restoring || !reading) return;
+  clearTimeout(readingTimer); readingTimer = setTimeout(() => void saveReading(), 900);
+}, { passive: true });
+addEventListener("pagehide", () => { void saveReading(true); });
+document.addEventListener("visibilitychange", () => { if (document.hidden) void saveReading(true); });
+document.addEventListener("vispaper-connection", event => {
+  if (!(event as CustomEvent<boolean>).detail) { reading = undefined; readingControls(); return; }
+  if (!currentReport) return;
+  const current = request;
+  void bridge.trackReport(currentReport).then(entry => { if (current === request) { reading = entry; readingControls(); } });
+});
+document.addEventListener("vispaper-workspace", event => {
+  const detail = (event as CustomEvent<{ open: boolean; restore?: boolean }>).detail;
+  root.dataset.workspaceOpen = String(detail.open);
+  if (detail.open) {
+    if (!workspaceOpen && !root.hidden) { workspacePosition = captureReadingPosition(root); void saveReading(); }
+    workspaceOpen = true;
+  } else {
+    workspaceOpen = false;
+    if (detail.restore && workspacePosition && !root.hidden) restoreReadingPosition(root, workspacePosition);
+    workspacePosition = undefined;
+  }
+});

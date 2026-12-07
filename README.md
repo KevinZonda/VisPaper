@@ -80,13 +80,13 @@ pnpm run vispaper serve output/components-demo
 
 生成时最多补读 4 篇原论文。程序从当前论文的参考文献提取完整标题和原文引文，通过 [arXiv API](https://info.arxiv.org/help/api/user-manual.html) 核对标题并固定到返回的论文版本，然后下载 PDF。首版自动定位支持 arXiv；标题未唯一匹配、网络失败或无法取得正文时，记录警告，仅使用当前论文已有材料，材料不足的概念不生成卡片。额外读取和模型调用计入本次运行的总时限与模型预算；原论文缓存保存在 `.background/`。
 
-卡片随便携 JSON 和单文件 HTML 打包，点击查看不调用模型，离线可读。已核对的原论文提供“打开原论文”和“解读原论文”入口：在 Viewer 中连接 `vispaper bridge`，点击后才运行完整解读；支持取消，完成后由读者选择何时打开。相同版本、读者设置和连接配置的已有解读保存在桥接输出目录的 `.library/`，可跨会话复用。打开子论文后，可返回上篇论文及原来的阅读位置；当前页面保留最近三层返回记录。
+卡片随便携 JSON 和单文件 HTML 打包，点击查看不调用模型，离线可读。已核对的原论文提供“打开原论文”和“解读原论文”入口：在 Viewer 中连接 `vispaper bridge`，点击后才加入创建队列；支持取消，完成后由读者选择何时打开。相同版本、读者设置和连接配置的已完成任务可跨会话复用，结果进入本地书架。打开子论文后，可返回上篇论文及原来的阅读位置；当前页面保留最近三层返回记录。
 
 正文仍为六段。背景内容使用 v2 报告的可选 `background` 字段，补充来源有独立 ID、页码和引文，不加入当前论文的实验 evidence。配置 reviewer 时，卡片接受单独审查；有阻断问题的卡片不进入最终报告，原始判断保存到 `background.review.json`，排除原因保留在报告警告中。已有 v1/v2 文件继续可读，导入旧文件不会自动补生成背景知识。
 
 ## 独立 Viewer 与 GitHub Pages
 
-Viewer 是纯静态页面，支持选择或拖入 JSON。讲解文件在浏览器本地读取，不会上传；图表、公式、流程与原文证据复用离线 HTML 的渲染代码。页面内置一份明确标注的虚构教学示例，可先体验阅读流程。
+Viewer 是纯静态页面，支持选择或拖入 JSON。未连接 Agent 时，讲解只在浏览器本地读取；连接后，打开的讲解会保存到本机书架。图表、公式、流程与原文证据复用离线 HTML 的渲染代码。页面内置一份明确标注的虚构教学示例，可先体验阅读流程。
 
 ```bash
 # 只构建静态 Viewer，不需要 Python、模型 CLI 或账号
@@ -126,7 +126,7 @@ vispaper view output/demo/report.json
 vispaper explain https://arxiv.org/pdf/2604.23750 --open
 vispaper demo --open
 
-# 网页提交 PDF 链接或本地 PDF，显示进度、取消任务，完成后自动导入
+# 网页批量提交论文链接或 PDF，查询本地书架、阅读记录和创建队列
 vispaper bridge
 
 # 使用包内 Viewer，适用于离线或线上页面尚未更新时
@@ -134,11 +134,45 @@ vispaper bridge --local
 vispaper view output/demo/report.json --local
 ```
 
-默认检查 `https://papervis.kevinzonda.com/` 是否已部署桥接版 Viewer；可用时打开线上页面，否则自动使用包内页面并提示。`--local` 直接使用相同代码构建的包内页面。两个模式均需保持终端运行，Ctrl+C 会断开桥接并取消正在执行的模型进程。`--no-open` 只打印链接，`--viewer https://your-viewer.example/` 指定其他部署，`--port 0` 自动分配端口（默认）。连接断开或刷新页面后，可重新打开终端链接，也可在页面中粘贴完整链接配对。
+默认检查 `https://papervis.kevinzonda.com/` 是否已部署兼容的桥接版 Viewer；可用时打开线上页面，否则自动使用包内页面并提示。`--local` 直接使用相同代码构建的包内页面。两个模式均需保持终端运行，Ctrl+C 会断开桥接、停止正在执行的模型进程，并把这些任务记为“已中断”。`--no-open` 只打印链接，`--viewer https://your-viewer.example/` 指定其他部署，`--port 0` 自动分配端口（默认）。连接断开或刷新页面后，可重新打开终端链接，也可在页面中粘贴完整链接配对。
 
 桥接只监听 `127.0.0.1`，每次启动生成随机令牌，链接中的令牌放在 fragment，连接后从地址栏清除。API 同时验证令牌、Host 和允许的 Viewer Origin；网页不能指定任意本地路径、可执行文件或配置。`view` 和 `--open` 创建只读连接，只有 `bridge` 开放生成任务。不要转发带令牌的连接链接。
 
-网页沿用启动桥接时的 `providers` / `pipeline` 配置，可填写读者背景、阅读时长和语言。上传 PDF 只发送到本机服务，模型请求仍会按配置发给所选 CLI 的服务商。本次会话同时运行一个任务，最多接受 20 个任务；结果保存在 `output/bridge/<任务ID>/`（可用 `--out` 修改）。浏览器如果询问本地网络访问权限，需要允许后才能由线上页面连接本机；也可直接使用 `--local`。
+网页沿用启动桥接时的 `providers` / `pipeline` 配置，可填写读者背景、阅读时长和语言。上传 PDF 只发送到本机服务，模型请求仍会按配置发给所选连接的服务商。结果保存在 `output/bridge/<任务ID>/`（可用 `--out` 修改）。浏览器如果询问本地网络访问权限，需要允许后才能由线上页面连接本机；也可直接使用 `--local`。
+
+### 本地书架、阅读记录与创建队列
+
+连接 Agent 后，网页显示“我的论文”“最近阅读”和“任务队列”。书架可按论文标题、作者和核心概念搜索，不调用模型。CLI 生成、渲染或导出的报告，以及连接后在 Viewer 中打开的报告，会保存便携副本；移动原来的输出目录仍可阅读。阅读记录保存到章节和内容块的位置，支持继续阅读及手动标记已读。
+
+```bash
+# 加入已有结果，不调用模型；目录导入只遍历明确指定的目录
+vispaper library output/my-paper
+vispaper library output
+vispaper library --json
+
+# 启动时加入指定目录，默认同时运行两篇论文
+vispaper bridge --local --library output --concurrency 2
+
+# 为项目保存独立的书架与队列
+vispaper bridge --local --state-dir .vispaper/workspace
+```
+
+可以一次粘贴多个链接（每行一个），或选择多个 PDF。默认并行 2 个论文任务，网页可调整为 1–8；队列最多接受 100 个尚未完成的任务。每篇论文有独立输出目录、进度和取消操作。可暂停启动新任务、把等待任务移到队首，以及重试失败、取消或中断的任务。重试沿用该任务的连接与读者设置，并复用通过校验的阶段缓存。相同输入、读者和配置的待处理任务会合并；已完成任务直接复用结果。任务完成后进入书架，当前阅读页面保持原位。
+
+书架和队列默认保存在 `~/.local/share/vispaper/`；设置 `XDG_DATA_HOME` 时使用其下的 `vispaper/`。`--state-dir` 优先于 `VISPAPER_STATE_DIR`。排队任务和暂停状态会保存；重新启动同一状态目录的 `bridge` 后，等待任务继续排队，原先运行中的任务可手动重试。同一状态目录只允许一个生成 Agent；只读 `view` 可同时查询书架和记录阅读。关闭网页后 Agent 继续处理，退出 Agent 后不再运行。
+
+配置中的 `queue.concurrency` 设置默认论文并行数；`queue.providerConcurrency` 可按连接名称限制同时进行的模型调用，未指定的连接跟随论文并行数。例如：
+
+```json
+{
+  "queue": {
+    "concurrency": 2,
+    "providerConcurrency": { "writer": 1, "reviewer": 1 }
+  }
+}
+```
+
+本地状态包含完整讲解、阅读位置、任务输入与执行配置；不会上传到静态网站，也不写入持久化浏览器存储。直接打开导出的单文件 HTML 可离线阅读，阅读记录功能需使用连接 Agent 的 Viewer。
 
 仓库提供 [Viewer Pages 工作流](.github/workflows/viewer-pages.yml)。在仓库 **Settings → Pages → Build and deployment → Source** 选择 **GitHub Actions**，推送到 `master` 或手动运行该工作流即可构建并发布 `dist/viewer/`。工作流不处理用户论文、不调用模型；发布目录包含阅读器与教学示例。配置步骤参见 [GitHub 官方文档](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)。
 
