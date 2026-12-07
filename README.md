@@ -50,6 +50,8 @@ npm install -g ./output/packages/vispaper-0.1.0.tgz
 
 包内包含构建好的程序、前端资源、写作 SKILL、PDF 提取脚本和真实示例；运行时不需要 TypeScript、tsx 或 esbuild。`npm run install:cli` 适合开发时链接当前目录；本地 `.tgz` 安装会复制运行文件。Python / PyMuPDF 和所选模型 CLI 仍需在本机安装。
 
+更新安装或重新构建后，需要重启正在运行的 `vispaper web` / `vispaper bridge` 才会加载新代码。在原服务终端按 Ctrl+C，再用原命令启动；直接再次运行 `vispaper web` 会复用现有后台进程。书架、阅读记录和任务保存在状态目录中，重启后仍可读取，失败任务可重试。
+
 默认示例采用 [The Override Gap, arXiv:2604.23750v3](https://arxiv.org/abs/2604.23750v3)。仓库保存原始 PDF 和讲解快照；`npm run demo` 从快照生成 HTML，不调用模型。页面包含作者、版本、原文链接与许可信息。
 
 重新调用本地 AI 生成这篇论文的讲解：

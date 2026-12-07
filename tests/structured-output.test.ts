@@ -7,7 +7,7 @@ import { z } from "zod";
 import { codexSchema, CliProvider } from "../src/providers.js";
 import { decodeStructuredOutput } from "../src/structured-output.js";
 import { analysisGenerationSchema, narrativeSchema, jsonSchema } from "../src/schema.js";
-import { conceptDraftSchema } from "../src/background-schema.js";
+import { conceptDraftSchema, conceptPlanSchema } from "../src/background-schema.js";
 import { revisionSchema } from "../src/revision.js";
 import { reviewSchema } from "../src/review.js";
 import { createDemo } from "../src/demo.js";
@@ -26,7 +26,7 @@ function assertStrict(value: any): void {
 }
 
 test("every generation schema meets Codex required-property rules including nested optional fields", () => {
-  for (const schema of [analysisGenerationSchema, narrativeSchema, conceptDraftSchema, revisionSchema, reviewSchema]) {
+  for (const schema of [analysisGenerationSchema, narrativeSchema, conceptPlanSchema, conceptDraftSchema, revisionSchema, reviewSchema]) {
     const original = jsonSchema(schema), saved = structuredClone(original);
     const wire = codexSchema(original) as any;
     assertStrict(wire);
@@ -37,6 +37,9 @@ test("every generation schema meets Codex required-property rules including nest
   const plan = analysis.properties.concepts.anyOf[0].items;
   assert.ok(plan.required.includes("reference"));
   assert.deepEqual(plan.properties.reference.anyOf[1], { type: "null" });
+  const prerequisitePlan = codexSchema(jsonSchema(conceptPlanSchema)) as any;
+  assert.ok(prerequisitePlan.required.includes("reference"));
+  assert.deepEqual(prerequisitePlan.properties.reference.anyOf[1], { type: "null" });
 });
 
 test("nullable placeholders round-trip through arrays, tagged unions and references without weakening local validation", () => {
@@ -71,7 +74,7 @@ test("schema keyword names used as data properties keep their original names", (
   assert.deepEqual(decodeStructuredOutput({ oneOf: "data", $schema: "data" }, schema), { oneOf: "data", $schema: "data" });
 });
 
-test("CLI reader sends the real strict schema and decodes nulls before analysis and narrative validation", async () => {
+test("CLI reader sends strict schemas and decodes nulls for analysis, narrative and prerequisite planning", async () => {
   const root = await mkdtemp(join(tmpdir(), "vispaper-strict-cli-"));
   try {
     const report = await createDemo(join(root, "paper"), "json");
@@ -79,7 +82,8 @@ test("CLI reader sends the real strict schema and decodes nulls before analysis 
     const narrative = toBlockNarrative(report.narrative);
     const wireAnalysis = { ...analysis, concepts: analysis.concepts.map(concept => ({ ...concept, reference: null })) };
     const wireNarrative = { ...narrative, sections: narrative.sections.map(section => ({ ...section, walkthrough: section.walkthrough ?? null })) };
-    await writeFile(join(root, "answers.json"), JSON.stringify({ analysis: wireAnalysis, narrative: wireNarrative }));
+    const prerequisitePlan = { ...analysis.concepts[0]!, id: "prerequisite-0" };
+    await writeFile(join(root, "answers.json"), JSON.stringify({ analysis: wireAnalysis, narrative: wireNarrative, plan: { ...prerequisitePlan, reference: null } }));
     const command = join(root, "strict-cli.mjs");
     await writeFile(command, `#!/usr/bin/env node
 import {readFileSync,writeFileSync} from 'node:fs';
@@ -88,7 +92,7 @@ const args=process.argv.slice(2), schema=JSON.parse(readFileSync(args[args.index
 function strict(value){if(!value||typeof value!=='object')return;if(value.properties){if(JSON.stringify(value.required)!==JSON.stringify(Object.keys(value.properties))||value.additionalProperties!==false)throw Error('Invalid schema: every property must be required');}for(const child of Object.values(value))strict(child);}
 strict(schema);
 const answers=JSON.parse(readFileSync(fileURLToPath(new URL('./answers.json',import.meta.url)),'utf8'));
-writeFileSync(args[args.indexOf('--output-last-message')+1],JSON.stringify(schema.properties.sections?answers.narrative:answers.analysis));
+writeFileSync(args[args.indexOf('--output-last-message')+1],JSON.stringify(schema.properties.reference?answers.plan:schema.properties.sections?answers.narrative:answers.analysis));
 `);
     await chmod(command, 0o755);
     const reader = new CliProvider("codex", { command }, "reader");
@@ -100,5 +104,9 @@ writeFileSync(args[args.indexOf('--output-last-message')+1],JSON.stringify(schem
     const parsedNarrative = narrativeSchema.parse(JSON.parse(written.text));
     assert.deepEqual(parsedNarrative, narrative);
     assert.deepEqual(validateNarrative(parsedNarrative, parsed, report.source), []);
+    const planned = await reader.complete({ prompt: "Fixture prerequisite plan", schema: jsonSchema(conceptPlanSchema) });
+    const parsedPlan = conceptPlanSchema.parse(JSON.parse(planned.text));
+    assert.deepEqual(parsedPlan, prerequisitePlan);
+    assert.equal(Object.hasOwn(parsedPlan, "reference"), false);
   } finally { await rm(root, { recursive: true, force: true }); }
 });
