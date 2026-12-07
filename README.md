@@ -110,6 +110,18 @@ vispaper web
 
 Viewer 是纯静态页面，支持选择或拖入 JSON。未连接 Agent 时，讲解只在浏览器本地读取；连接后，打开的讲解会保存到本机书架。图表、公式、流程与原文证据复用离线 HTML 的渲染代码。页面内置一份明确标注的虚构教学示例，可先体验阅读流程。
 
+前端使用 **Vite + React + TypeScript**。应用入口、书架、任务队列、连接和生成面板、知识抽屉、证据弹窗及逐步方法讲解由 React 组件管理；图表沿用 Vega/Vega-Lite，公式沿用 KaTeX。网页和离线导出共用报告组件，导出仍是内嵌样式、脚本、数据和原页图片的单文件 HTML。
+
+```bash
+# 开发服务器；默认打开 http://127.0.0.1:5173/viewer/
+npm run dev
+
+# 另一终端：把开发页面连接到本机 Agent，使用独立工作区
+vispaper web --viewer http://127.0.0.1:5173/viewer/ --state-dir .vispaper/dev-workspace
+```
+
+开发服务器的示例按钮可直接使用虚构教学数据，不需要先构建或调用模型。生产构建保留 CLI 和静态托管所用的固定资源路径。
+
 ```bash
 # 只构建静态 Viewer，不需要 Python、模型 CLI 或账号
 npm ci

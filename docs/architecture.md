@@ -26,7 +26,13 @@ Report
 可离线 HTML
 ```
 
-`src/report-html.ts` 是可在浏览器和 Node 中使用的固定页面渲染器；`src/reader.ts` 装载流程、图表、证据弹窗和阅读进度，并返回清理函数。切换报告时会移除事件监听、观察器和 Vega View，避免旧报告影响新报告。`src/render.ts` 保留 Node 文件读取、打包和离线 HTML 写出。
+前端采用 Vite + React + TypeScript。`src/react/app-shell.tsx` 管理应用入口、导入状态及阅读器挂载边界；书架、队列、连接面板、知识抽屉、原文证据和方法讲解分别为独立 React 组件。桥接协议、Report 数据和引文校验与 UI 层分开，连接状态通过 SSR 安全的外部 store 驱动组件；token 数独立于进度和日志显示。
+
+`src/react/report.tsx` 是网页与离线 HTML 共用的报告组件，`src/react/visual.tsx` 渲染图表容器、表格、公式、流程和示意图。`src/report-html.ts` 只供 Node 侧预渲染及安全 JSON 输出，浏览器直接挂载组件，不引入服务端渲染器。`src/react/reader-root.tsx` 同步提交报告后，才在 React 生命周期之外挂载独立抽屉和图表适配器，清理时先销毁适配器再卸载父根。
+
+`src/reader.ts` 保留 Vega、自建 SVG、旧流程和阅读进度的隔离适配。Vega 在独立容器绘制，仅提交最新完成的结果；切换报告会移除监听、观察器和待完成的 View。知识卡与证据弹窗各自拥有空 dialog 内部的 React 根，方法步骤由 React 状态处理，旧 HTML 的方法适配器仍可使用。论文原文只按文本显示，叙述中的数学继续经过受信任的转义与 KaTeX 格式化。
+
+`src/render.ts` 在 `#offline-reader-root` 中预渲染报告，再内嵌独立 IIFE、便携数据、样式与页面图片。`src/client.ts` 验证报告后挂载相同 React 组件，无需 Vite 开发服务器或线上资源；旧文件没有专属挂载容器时仍使用兼容适配。Vite 只负责网页开发与生产构建，输出继续为 CLI 预期的 `index.html`、`viewer.js`、`styles.css` 和 `demo.json`。开发服务器按需缓存虚构教学示例，不读取用户论文或调用模型。
 
 `src/report.ts` 在导入和导出边界校验完整的 v1/v2 Report，再复用生成阶段的证据与叙事检查。Viewer 只接受图片已内嵌的便携报告，图片类型限 JPEG、PNG 和 WebP；CLI 从报告目录读取图片，并检查真实路径，拒绝越界文件和符号链接。模型输出与导入 JSON 均不能提供执行代码。
 
