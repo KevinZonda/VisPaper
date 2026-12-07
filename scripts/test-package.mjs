@@ -97,6 +97,7 @@ try {
     "dist/viewer/demo.json",
     "dist/pi-provider.js",
     "vispaper.pi.example.json",
+    "vispaper.deepseek.example.json",
     "tests/fixtures/blocks-paper.md",
     "scripts/extract_pdf.py",
     "skills/required.json",

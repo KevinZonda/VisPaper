@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "providers": {
+    "deepseek": {
+      "runtime": "pi",
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "apiKeyEnv": "DEEPSEEK_API_KEY",
+      "timeoutMs": 180000,
+      "maxOutputTokens": 12000
+    },
+    "deepseek-review": {
+      "runtime": "pi",
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "apiKeyEnv": "DEEPSEEK_API_KEY",
+      "timeoutMs": 120000,
+      "maxOutputTokens": 6000
+    }
+  },
+  "pipeline": {
+    "excerpts": "deepseek",
+    "analysis": "deepseek",
+    "narrative": "deepseek",
+    "review": "deepseek-review"
+  },
+  "agent": {
+    "mode": "loop",
+    "maxSteps": 48,
+    "maxTokens": 640000,
+    "maxDurationMs": 1200000,
+    "maxRevisions": 2
+  }
+}

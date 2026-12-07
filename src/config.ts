@@ -19,6 +19,7 @@ const providerOptions = z
     timeoutMs: timeout.optional(),
     provider: z.string().min(1).optional(),
     apiKeyEnv: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/).optional(),
+    apiKeyFile: z.string().min(1).optional(),
     baseUrl: z.url({ protocol: /^https?$/ }).refine(value => {
       const url = new URL(value); return !url.username && !url.password && !url.search && !url.hash;
     }, "baseUrl cannot contain credentials, query or fragment").optional(),
@@ -72,13 +73,14 @@ export interface CliProfile {
   command: string;
   model?: string;
   timeoutMs: number;
-  provider?: never; apiKeyEnv?: never; baseUrl?: never; api?: never; maxOutputTokens?: never;
+  provider?: never; apiKeyEnv?: never; apiKeyFile?: never; baseUrl?: never; api?: never; maxOutputTokens?: never;
 }
 export interface PiProfile {
   runtime: "pi";
   provider: string;
   model: string;
   apiKeyEnv?: string;
+  apiKeyFile?: string;
   baseUrl?: string;
   api?: "openai-completions" | "openai-responses" | "anthropic-messages";
   maxOutputTokens: number;
@@ -206,15 +208,16 @@ export function normalizeConfig(layers: Layer[]): Config {
       if (options.runtime === "pi") {
         if (!options.provider || !options.model) throw new Error(`Pi provider "${name}" must define provider and model`);
         if (options.backend || options.command) throw new Error(`Pi provider "${name}" cannot define a CLI backend or command`);
+        if (options.apiKeyEnv && options.apiKeyFile) throw new Error(`Pi provider "${name}": choose apiKeyEnv or apiKeyFile`);
         if (options.baseUrl && !options.api) throw new Error(`Pi provider "${name}": baseUrl requires an explicit api`);
         if (options.api && !options.baseUrl) throw new Error(`Pi provider "${name}": api requires baseUrl`);
-        if (options.baseUrl && !["localhost", "127.0.0.1", "[::1]"].includes(new URL(options.baseUrl).hostname) && !options.apiKeyEnv)
-          throw new Error(`Pi provider "${name}": a remote custom baseUrl requires apiKeyEnv`);
+        if (options.baseUrl && !["localhost", "127.0.0.1", "[::1]"].includes(new URL(options.baseUrl).hostname) && !options.apiKeyEnv && !options.apiKeyFile)
+          throw new Error(`Pi provider "${name}": a remote custom baseUrl requires apiKeyEnv or apiKeyFile`);
         const { backend: _backend, command: _command, ...pi } = options;
         return [name, { ...pi, runtime: "pi", provider: options.provider, model: options.model,
           timeoutMs: options.timeoutMs ?? 180000, maxOutputTokens: options.maxOutputTokens ?? 12000 } satisfies PiProfile];
       }
-      if (options.provider || options.apiKeyEnv || options.baseUrl || options.api || options.maxOutputTokens)
+      if (options.provider || options.apiKeyEnv || options.apiKeyFile || options.baseUrl || options.api || options.maxOutputTokens)
         throw new Error(`Provider "${name}": model API options require runtime: pi`);
       const backend = options.backend;
       if (!backend)

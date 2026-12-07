@@ -71,7 +71,7 @@ explain options:
 
 输入支持本地 PDF、Markdown、TXT，以及 PDF URL / arXiv 摘要链接。
 doctor --smoke 会实际调用 AI；普通 doctor 只检查本机安装。
-Pi 嵌入式循环：--config vispaper.pi.example.json；模型凭证通过 apiKeyEnv 指定。
+Pi 嵌入式循环：--config vispaper.pi.example.json；模型凭证通过 apiKeyEnv 或 apiKeyFile 指定。
 agent.mode=auto 时，选用 Pi 连接会启用审查修正循环；CLI 连接保留阶段模式。
 扫描 PDF 需先做 OCR。
 HTML 内嵌脚本和页面图像，可离线打开。Ctrl+C 取消当前模型进程。

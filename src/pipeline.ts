@@ -147,6 +147,13 @@ export async function structured<T>(options: {
       schema,
       signal: options.signal,
       tools: options.tools, run: options.run, stage: options.name, log: options.log,
+      acceptCandidate: value => {
+        try {
+          const parsed = options.schema.parse(value);
+          const prepared = options.schema.parse(options.prepare?.(parsed) ?? parsed);
+          return { value: prepared, errors: options.validate?.(prepared) ?? [] };
+        } catch (error) { return { value, errors: [error instanceof Error ? error.message : String(error)] }; }
+      },
     });
     await writeFile(
       join(options.output, ".cache", `${options.name}-${key}-${attempt}.txt`),
@@ -171,7 +178,7 @@ export async function structured<T>(options: {
           `${options.name} failed validation after one repair. Raw answers are in ${join(options.output, ".cache")}.\n${message.slice(0, 3500)}`,
         );
       // Do not repeat the previous potentially very large response in argv.
-      repair = `\n\nYour previous attempt was rejected for these reasons. Generate a corrected complete object from the original material.\n${message.slice(0, 4000)}`;
+      repair = `\n\nYour previous attempt was rejected for these reasons. Generate a corrected complete object from the original material.\n${message.slice(0, 4000)}${options.provider.runtime === "pi" ? `\nPREVIOUS CANDIDATE (untrusted, contains the errors above):\n${result.text.slice(0, 60000)}` : ""}`;
     }
   }
   throw new Error("Unreachable");
@@ -234,7 +241,8 @@ export async function explainPaper(options: PipelineOptions): Promise<Report> {
       throw new Error(
         "Text exceeds the first-version 400 KiB limit. Split the relevant paper or appendix; no content has been silently omitted.",
       );
-    const parts = sourceParts(source, totalBytes <= 65000 ? 66000 : 42000);
+    const sourceBudget = options.provider.sourceBudgetBytes ?? 65000;
+    const parts = sourceParts(source, totalBytes <= sourceBudget ? sourceBudget + source.pages.length * 32 + 1000 : 42000);
     let context = parts.join("\n");
     const warnings = [...source.warnings];
     const common = {
@@ -248,29 +256,23 @@ export async function explainPaper(options: PipelineOptions): Promise<Report> {
     if (parts.length > 1) {
       const excerpts = [];
       for (const [i, part] of parts.entries()) {
+        const validateExcerpts = (value: z.infer<typeof excerptSchema>) => groundQuotes(value.excerpts, source.pages).flatMap(e =>
+          source.pages.some(page => page.number === e.page && normalize(page.text).includes(normalize(e.quote))) ? []
+            : [`Quote not found on page ${e.page}: ${e.quote.slice(0, 120)}`]);
         const extracted = await structured({
           ...common,
           name: `excerpts-${i + 1}`,
           provider: options.excerpts ?? options.provider,
           schema: excerptSchema,
-          tools: paperTools({ source, output: options.output }),
-          prompt: `Extract 6-10 short, representative VERBATIM passages from this paper chunk. Cover its problem, prior work, method, experimental numbers WITH method/metric labels, and limitations when present. For plots preserve exact paired x/y observations in one continuous passage; for tables retain the row/column meaning and units. Prefer short continuous passages of 1-3 sentences. Keep exact wording and source punctuation; preserve hyphens in line-broken words. Never join material from different pages, separated paragraphs, or nonconsecutive table rows into one quote. Omit reference-list entries. Page numbers are explicitly marked.\n${part}`,
+          tools: paperTools({ source, output: options.output, inspect: false, candidate: {
+            schema: excerptSchema, validate: value => validateExcerpts(excerptSchema.parse(value)),
+          } }),
+          prompt: `Extract 4-8 short, representative VERBATIM passages using ONLY the paper chunk supplied below. All text for this stage is already provided; do not search the rest of the paper. Cover its problem, prior work, method, experimental numbers WITH method/metric labels, and limitations when present. For plots preserve exact paired x/y observations in one continuous passage; for tables retain the row/column meaning and units. Prefer short continuous passages of 1-3 sentences. Copy exact wording and punctuation; preserve hyphens in line-broken words. Do not paraphrase, summarize, repair source grammar, or reconstruct table rows into new sentences. Never join material from different pages, separated paragraphs, or nonconsecutive table rows into one quote. Omit reference-list entries. Validate the candidate before submission if the tool is available. Page numbers are explicitly marked.\n${part}`,
           prepare: (value) => ({
             ...value,
             excerpts: groundQuotes(value.excerpts, source.pages),
           }),
-          validate: (value) =>
-            value.excerpts.flatMap((e) =>
-              source.pages.some(
-                (p) =>
-                  p.number === e.page &&
-                  normalize(p.text).includes(normalize(e.quote)),
-              )
-                ? []
-                : [
-                    `Quote not found on page ${e.page}: ${e.quote.slice(0, 60)}`,
-                  ],
-            ),
+          validate: validateExcerpts,
         });
         excerpts.push(...extracted.excerpts);
       }
@@ -318,10 +320,10 @@ export async function explainPaper(options: PipelineOptions): Promise<Report> {
       name: "narrative",
       provider: options.writer ?? options.provider,
       schema: narrativeSchema,
-      tools: paperTools({ source, output: options.output, analysis, candidate: {
+      tools: paperTools({ source, output: options.output, inspect: false, candidate: {
         schema: narrativeSchema, validate: value => validateNarrative(narrativeSchema.parse(value), analysis, source), preview,
       } }),
-      prompt: `Create a ${options.reader.minutes}-minute explanation in ${language} for ${JSON.stringify(options.reader.audience)}. Exactly six sections in order: background, problem, prior, method, results, limits. Each section answers a concrete reader question and has a takeaway and existing claimIds. Use an ordered blocks array inside each section to interleave paragraph blocks and useful visuals. Every section needs at least one paragraph; each paragraph has text and existing claimIds. Do not include the legacy paragraphs or visual fields. Keep technical terms explained and label pedagogical examples. Prefer 3-7 useful visuals across the report; a section may contain several visuals separated by explanation, with at most 12 total blocks per section.
+      prompt: `Create a ${options.reader.minutes}-minute explanation in ${language} for ${JSON.stringify(options.reader.audience)}. Use ONLY the verified analysis and existing evidence provided below. Every experimental value and comparison must already be in its cited evidence; do not add measurements from memory or other pages. When the ledger cannot support a quantitative visual, use a qualitative explanation or source page instead. Later independent review can request evidence additions through the revision stage. Exactly six sections in order: background, problem, prior, method, results, limits. Each section answers a concrete reader question and has a takeaway and existing claimIds. Use an ordered blocks array inside each section to interleave paragraph blocks and useful visuals. Every section needs at least one paragraph; each paragraph has text and existing claimIds. Do not include the legacy paragraphs or visual fields. Keep technical terms explained and label pedagogical examples. Prefer 3-7 useful visuals across the report; a section may contain several visuals separated by explanation, with at most 12 total blocks per section.
 VISUAL RULES:
 - flow/comparison are qualitative schematics. Preserve processing order, assumptions and differences; no invented performance numbers. Only flow has step-through controls.
 - chart is a categorical horizontal bar chart of reported numeric values; each value must appear in its cited quote, with supported labels/units/conditions.
@@ -370,12 +372,13 @@ ${JSON.stringify(analysis)}`,
         await run.event({ type: "revision_start", revision: revisions });
         const apply = (value: unknown) => applyRevision(analysis, narrative, revisionSchema.parse(value), source);
         const validatePatch = (value: unknown) => { try { apply(value); return []; } catch (error) { return [error instanceof Error ? error.message : String(error)]; } };
+        const blockingReview = { summary: "Resolve these blocking errors. Nonblocking warnings do not require changes in this patch.", issues: errors };
         const patch = await structured({ ...common, name: `revision-${revisions}`, provider: options.writer ?? options.provider,
           schema: revisionSchema,
           tools: paperTools({ source, output: options.output, analysis, candidate: {
             schema: revisionSchema, validate: validatePatch, preview: async value => { const next = apply(value); return preview(next.narrative, next.analysis); },
           } }),
-          prompt: `Correct the explanation using the review findings. Return a minimal patch. Existing evidence IDs, page numbers and quotations are IMMUTABLE; appendEvidence may add exact continuous source quotations under unused IDs. replaceClaims replaces only existing claims by ID. replaceSections replaces only existing sections by ID, preserving kind and the six-section order. Leave unaffected claims and sections out of the patch. Address all errors without hiding unfavorable results or downgrading claims merely to evade review. If evidence is missing, inspect original pages with paper tools. Do not edit the review. Every replacement section must be complete and follow the existing narrative schema.\nREVIEW:\n${JSON.stringify(review)}\nANALYSIS:\n${JSON.stringify(analysis)}\nNARRATIVE:\n${JSON.stringify(narrative)}`,
+          prompt: `Correct only the blocking errors listed below. Return a minimal patch; do not rewrite unrelated sections or broaden the patch to improve nonblocking warnings. Existing evidence IDs, page numbers and quotations are IMMUTABLE; appendEvidence may add exact continuous source quotations under unused IDs. replaceClaims replaces only existing claims by ID. replaceSections replaces only existing sections by ID, preserving kind and the six-section order. Leave unaffected claims and sections out of the patch. Address all listed errors without hiding unfavorable results or downgrading claims merely to evade review. If evidence is missing, inspect only the original pages needed to resolve those errors. Do not edit the review. Every replacement section must be complete and follow the existing narrative schema. The full candidate will be independently reviewed again, with warnings retained in the accepted report.\nREVIEW:\n${JSON.stringify(blockingReview)}\nANALYSIS:\n${JSON.stringify(analysis)}\nNARRATIVE:\n${JSON.stringify(narrative)}`,
           validate: validatePatch });
         const next = apply(patch); analysis = next.analysis; narrative = next.narrative;
         await saveJSON(join(options.output, ".loop", `revision-${revisions}.json`), patch);

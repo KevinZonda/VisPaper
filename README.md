@@ -165,9 +165,11 @@ vispaper explain https://arxiv.org/pdf/2604.23750 \
 vispaper bridge --config ./vispaper.pi.example.json
 ```
 
-也可把 Pi 连接合并进现有配置，再用 `--provider paperpi --reviewer judgepi` 选择阶段连接。`apiKeyEnv` 保存变量名，不保存密钥；未指定时使用 Pi provider 自身的认证，不读取其他 CLI 的登录凭证。API 与订阅连接的认证和计费由各 provider 决定。
+也可把 Pi 连接合并进现有配置，再用 `--provider paperpi --reviewer judgepi` 选择阶段连接。`apiKeyEnv` 保存变量名，不保存密钥；也可用 `apiKeyFile` 指向仓库之外的私有纯文本文件（例如 `~/.config/vispaper/keys/deepseek.key`，权限设为 `0600`）。两项只选一项，文件内容不得提交。未指定时使用 Pi provider 自身的认证，不读取其他 CLI 的登录凭证。API 与订阅连接的认证和计费由各 provider 决定。
 
 各阶段按需提供 `search_paper`、`read_page`、`read_evidence`、`validate_candidate`、`render_preview` 和 `submit_result`。没有 shell、任意文件操作或委派工具。原页工具可返回提取的 JPEG，图像输入还取决于模型能力。预览使用现有渲染器，带草稿标识并保留 `verification.passed: false`；它检查可渲染性，不代表完成了截图或视觉质量审查。
+
+Pi 按模型上下文容量预留工具、提示和输出空间；能容纳的论文直接提供完整原文，超出才分块摘录。摘录阶段只使用给定文本和候选校验，初始叙事只使用已核实的分析与证据；分析、审查和修正阶段可按需补读原页。论文搜索忽略排版换行、行末断词和排版引号，同时返回原始连续文本。`submit_result` 会立即核对候选，将具体错误反馈到同一会话；外层仍独立复验。每次 Pi 调用预留最后三次请求进行提交与纠错，仅保留提交工具，帮助模型在上限内完成。
 
 审查发现 error 后，writer 可替换相关主张或完整章节，也可追加经原文核对的新证据。已有证据的 ID、页码和引文不可改写。补丁经过全量结构、引用和数字校验后，必须再次接受独立审查。仍有 error 或预算耗尽时，运行失败，不发布本次最终报告。缓存恢复会复用已验证的阶段和补丁。
 
@@ -203,7 +205,20 @@ token 按 provider 返回的用量累计，达到阈值后停止接受结果；�
 }
 ```
 
-自定义 `baseUrl` 需声明 `api`，支持 `openai-completions`、`openai-responses`、`anthropic-messages`。远程自定义地址还需显式指定 `apiKeyEnv`。本地无密钥服务使用固定非秘密占位值满足 OpenAI 客户端要求，不继承其他服务的密钥。
+自定义 `baseUrl` 需声明 `api`，支持 `openai-completions`、`openai-responses`、`anthropic-messages`。远程自定义地址还需显式指定 `apiKeyEnv` 或 `apiKeyFile`。本地无密钥服务使用固定非秘密占位值满足 OpenAI 客户端要求，不继承其他服务的密钥。
+
+### DeepSeek Flash
+
+[DeepSeek 配置示例](vispaper.deepseek.example.json) 使用 Pi 内置 `deepseek` provider 和 `deepseek-flash` 模型，通过 `DEEPSEEK_API_KEY` 认证。将凭证配置好后，可运行：
+
+```bash
+vispaper doctor --config ./vispaper.deepseek.example.json --smoke
+vispaper explain paper.pdf --config ./vispaper.deepseek.example.json --open
+vispaper bridge --config ./vispaper.deepseek.example.json
+```
+
+DeepSeek 同时提供服务端 `deepseek_web_search` / `deepseek_read_url` 和供应用调用的独立 Search / Fetch API，详见[平台文档](https://api-docs.deepseek.com/guides/search/)。这些联网能力与当前论文工具分开；报告的 evidence 仍须逐页匹配输入论文，网页搜索结果不会自动作为论文实验的证据。模型和搜索计费以[官方价格页](https://api-docs.deepseek.com/quick_start/pricing/)为准。
+
 
 ## 处理自己的论文
 

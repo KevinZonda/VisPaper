@@ -21,6 +21,7 @@ export interface CompletionRequest {
   run?: AgentRun;
   stage?: string;
   log?: (message: string) => void;
+  acceptCandidate?: (value: unknown) => { value: unknown; errors: string[] };
 }
 export interface CompletionResult {
   text: string;
@@ -30,6 +31,7 @@ export interface CompletionResult {
 export interface AIProvider {
   name: string;
   runtime?: "cli" | "pi";
+  sourceBudgetBytes?: number;
   cacheKey?: string;
   complete(request: CompletionRequest): Promise<CompletionResult>;
 }

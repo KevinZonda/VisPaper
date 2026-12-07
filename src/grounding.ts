@@ -5,6 +5,7 @@
 function indexed(
   text: string,
   joinWordBreaks: boolean,
+  foldCase = false,
 ): { value: string; starts: number[]; ends: number[] } {
   let value = "";
   const starts: number[] = [],
@@ -20,11 +21,12 @@ function indexed(
       /^\s*\n\s*\p{Ll}/u.test(text.slice(i))
     )
       continue;
-    const normalized = point
+    let normalized = point
       .normalize("NFKC")
       .replace(/[‘’]/g, "'")
       .replace(/[“”]/g, '"')
       .replace(/[\s\u00ad\u200b]/g, "");
+    if (foldCase) normalized = normalized.toLowerCase();
     value += normalized;
     for (let j = 0; j < normalized.length; j++) {
       starts.push(start);
@@ -32,6 +34,20 @@ function indexed(
     }
   }
   return { value, starts, ends };
+}
+
+/** Search normalization keeps offsets into the original contiguous source. */
+export function findSourceSpans(query: string, pageText: string, limit = 6): { start: number; end: number }[] {
+  const source = indexed(pageText, true, true), needle = indexed(query, true, true).value;
+  const spans: { start: number; end: number }[] = [];
+  if (!needle) return spans;
+  for (let from = 0; spans.length < limit;) {
+    const index = source.value.indexOf(needle, from);
+    if (index < 0) break;
+    spans.push({ start: source.starts[index]!, end: source.ends[index + needle.length - 1]! });
+    from = index + needle.length;
+  }
+  return spans;
 }
 
 export function groundSourceQuote(

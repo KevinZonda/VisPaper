@@ -16,6 +16,7 @@
     "tests/fixtures/",
     "vispaper.config.example.json",
     "vispaper.pi.example.json",
+    "vispaper.deepseek.example.json",
     "docs/architecture.md",
     "AGENTS.md"
   ],

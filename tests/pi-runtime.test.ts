@@ -94,6 +94,54 @@ test("embedded Pi performs a real SDK tool round trip over HTTP without an outer
   assert.ok(trace.includes('"name":"read_page"') && trace.includes('"name":"submit_result"'));
 }));
 
+test("submit_result returns semantic errors inside the same Pi conversation", async () => fixture(async ({ mock }) => {
+  const { provider, calls } = await mock((body, index) => {
+    if (index) assert.ok(body.messages.some((message: any) => message.role === "tool" && JSON.stringify(message).includes("Must be true")));
+    return { tool: "submit_result", args: { ok: index > 0 } };
+  });
+  const result = await provider.complete({ prompt: "Submit ok=true", schema: smallSchema,
+    acceptCandidate: value => ({ value, errors: (value as { ok: boolean }).ok ? [] : ["Must be true"] }) });
+  assert.deepEqual(JSON.parse(result.text), { ok: true }); assert.equal(calls.length, 2);
+}));
+
+test("invalid plain JSON continues inside Pi until independently validated", async () => fixture(async ({ mock }) => {
+  const { provider, calls } = await mock((body, index) => {
+    if (index) assert.ok(JSON.stringify(body.messages).includes("Must be true"));
+    return { text: JSON.stringify({ ok: index > 0 }) };
+  });
+  const result = await provider.complete({ prompt: "Submit ok=true", schema: smallSchema,
+    acceptCandidate: value => ({ value, errors: (value as { ok: boolean }).ok ? [] : ["Must be true"] }) });
+  assert.deepEqual(JSON.parse(result.text), { ok: true }); assert.equal(calls.length, 2);
+}));
+
+test("the final Pi stage request exposes only submission so it can finish within its bound", async () => fixture(async ({ root, report, mock }) => {
+  const { provider, calls } = await mock((body, index) => {
+    if (index < 11) return { tool: "read_page", args: { page: 1, length: 100 } };
+    assert.deepEqual(body.tools.map((tool: any) => tool.function.name), ["submit_result"]);
+    return { tool: "submit_result", args: { ok: true } };
+  });
+  const output = join(root, "final-request"); await mkdir(output);
+  const run = new AgentRun(output, { maxSteps: 20 }); await run.init();
+  const result = await provider.complete({ prompt: "Read and submit", schema: smallSchema, run,
+    tools: paperTools({ source: report.source, output: root }) });
+  assert.deepEqual(JSON.parse(result.text), { ok: true }); assert.equal(calls.length, 12);
+}));
+
+test("Pi uses full paper context when it fits the model budget rather than extracting CLI-sized chunks", async () => fixture(async ({ root, report, mock }) => {
+  const input = join(root, "larger-paper.md");
+  const text = await readFile(resolve("tests/fixtures/teaching-paper.md"), "utf8");
+  await writeFile(input, text + "\n" + "Unrelated appendix text. ".repeat(3000) + "\nEND_OF_FULL_CONTEXT_TEST");
+  const { provider, calls } = await mock(body => {
+    const properties = body.tools.find((tool: any) => tool.function.name === "submit_result").function.parameters.properties;
+    assert.equal(properties.excerpts, undefined);
+    if (!properties.sections) assert.ok(JSON.stringify(body.messages).includes("END_OF_FULL_CONTEXT_TEST"));
+    return { tool: "submit_result", args: properties.sections ? toBlockNarrative(report.narrative) : report.analysis };
+  });
+  assert.ok(Buffer.byteLength(await readFile(input, "utf8")) > 65000);
+  const result = await explainPaper({ input, output: join(root, "full-context"), provider, reader: report.reader, format: "json" });
+  assert.equal(calls.length, 2); assert.equal(result.verification.passed, true);
+}));
+
 test("paper tool arguments cannot read arbitrary files or rewrite immutable evidence", async () => fixture(async ({ root, report }) => {
   const tools = paperTools({ source: report.source, output: join(root, "fixture"), analysis: report.analysis });
   const read = tools.find(tool => tool.name === "read_page")!;
@@ -105,6 +153,23 @@ test("paper tool arguments cannot read arbitrary files or rewrite immutable evid
   assert.throws(() => applyRevision(report.analysis, toBlockNarrative(report.narrative), {
     appendEvidence: [], replaceClaims: [], replaceSections: [{ ...toBlockNarrative(report.narrative).sections[0]!, id: "new-section" }],
   }, report.source), /existing section/);
+}));
+
+test("paper search matches wrapped PDF text while returning original source spans", async () => fixture(async ({ root, report }) => {
+  const text = "Prefix. DeepSeek uses knowl-\nedge editing with ‘quoted’\nphrases. Suffix.";
+  const source = { ...report.source, pages: [{ number: 1, text }] };
+  const tools = paperTools({ source, output: root });
+  const search = tools.find(tool => tool.name === "search_paper")!;
+  const found = await search.execute({ query: "deepseek uses knowledge editing", limit: 2 });
+  const data = found.data as { results: { page: number; offset: number; text: string }[] };
+  assert.equal(data.results.length, 1); assert.equal(data.results[0]!.page, 1);
+  assert.equal(data.results[0]!.text, text);
+  const quotes = await search.execute({ query: "'quoted' phrases" });
+  assert.equal((quotes.data as typeof data).results.length, 1);
+  const absent = await search.execute({ query: "a nonexistent sentence" });
+  assert.ok((absent.data as { hint: string }).hint.includes("distinctive source words"));
+  const bounded = paperTools({ source, output: root, inspect: false });
+  assert.deepEqual(bounded.map(tool => tool.name), []);
 }));
 
 test("Pi rejects undeclared tools and still allows a valid final submission", async () => fixture(async ({ root, mock }) => {
@@ -147,10 +212,14 @@ test("native loop validates, previews, repairs only affected content and indepen
         assert.ok(JSON.stringify(tool).includes("index.html"), JSON.stringify(tool));
       }
     }
-    if (phase === "revision" && index === 0) return { tool: "validate_candidate", args: { candidate: patch } };
+    if (phase === "revision") {
+      assert.equal(JSON.stringify(body.messages).includes("NONBLOCKING_MARKER"), false);
+      if (index === 0) return { tool: "validate_candidate", args: { candidate: patch } };
+    }
     if (phase === "review") {
       reviews++;
-      return { tool: "submit_result", args: reviews === 1 ? { summary: "Overstated guarantee", issues: [{ severity: "error", sectionId: narrative.sections[0]!.id, message: "Remove the unsupported guarantee." }] } : { summary: "The guarantee was corrected", issues: [] } };
+      const warning = { severity: "warning", sectionId: narrative.sections[0]!.id, message: "NONBLOCKING_MARKER: reader assumptions remain explicit." };
+      return { tool: "submit_result", args: reviews === 1 ? { summary: "Overstated guarantee", issues: [{ severity: "error", sectionId: narrative.sections[0]!.id, message: "Remove the unsupported guarantee." }, warning] } : { summary: "The guarantee was corrected", issues: [warning] } };
     }
     return { tool: "submit_result", args: phase === "analysis" ? report.analysis : phase === "narrative" ? draft : patch };
   });
@@ -169,8 +238,9 @@ test("native loop validates, previews, repairs only affected content and indepen
   const previewReport = JSON.parse(preview.match(/id="report-data" type="application\/json">([\s\S]*?)<\/script>/)![1]!);
   assert.equal(previewReport.verification.passed, false);
   assert.throws(() => parseReport(previewReport), /has not passed/);
-  assert.equal(JSON.parse(await readFile(join(output, ".loop/review-0.json"), "utf8")).issues.length, 1);
-  assert.equal(JSON.parse(await readFile(join(output, "review.json"), "utf8")).issues.length, 0);
+  assert.equal(JSON.parse(await readFile(join(output, ".loop/review-0.json"), "utf8")).issues.length, 2);
+  assert.equal(JSON.parse(await readFile(join(output, "review.json"), "utf8")).issues.length, 1);
+  assert.ok(result.verification.warnings.some(warning => warning.includes("NONBLOCKING_MARKER")));
   const count = calls.length;
   const resumed = await explainPaper(options);
   assert.equal(calls.length, count); assert.deepEqual(resumed.narrative, result.narrative);
@@ -226,6 +296,22 @@ test("explicit missing Pi credentials fail without a network call", async () => 
   const provider = new PiProvider({ ...profile, apiKeyEnv: "VISPAPER_TEST_DELIBERATELY_MISSING_KEY" }, "no-key");
   await assert.rejects(provider.complete({ prompt: "test", schema: smallSchema }), /Missing environment variable/);
   assert.equal(calls.length, 0); assert.ok((await provider.diagnose()).error?.includes("Missing environment variable"));
+}));
+
+test("Pi can read an explicit private key file without exposing its value", async () => fixture(async ({ root, mock }) => {
+  const key = "fixture-file-credential-for-wire-test";
+  const file = join(root, "private.key"); await writeFile(file, key + "\n", { mode: 0o600 });
+  const { profile, calls } = await mock(() => ({ tool: "submit_result", args: { ok: true } }));
+  const provider = new PiProvider({ ...profile, apiKeyFile: file }, "file-auth");
+  assert.equal((await provider.diagnose()).auth, "private key file"); assert.equal(calls.length, 0);
+  assert.deepEqual(JSON.parse((await provider.complete({ prompt: "test", schema: smallSchema })).text), { ok: true });
+  assert.equal(provider.cacheKey.includes(key), false);
+  const config = normalizeConfig([{ providers: { file: { runtime: "pi", provider: "deepseek", model: "deepseek-flash", apiKeyFile: file } } }]);
+  assert.equal(config.providers.file!.apiKeyFile, file);
+  assert.throws(() => normalizeConfig([{ providers: { bad: { runtime: "pi", provider: "deepseek", model: "deepseek-flash", apiKeyFile: file, apiKeyEnv: "TEST_KEY" } } }]), /choose apiKeyEnv or apiKeyFile/);
+  await writeFile(file, "first\nsecond\n");
+  await assert.rejects(provider.complete({ prompt: "test" }), /one nonempty key/);
+  assert.equal(calls.length, 1);
 }));
 
 test("Pi never exposes an explicitly configured API key in errors or cache identity", async () => fixture(async ({ mock }) => {
