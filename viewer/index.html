@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <meta name="description" content="在浏览器中打开 VisPaper 讲解，沿着图解和原文证据阅读论文。">
+    <title>VisPaper · 论文阅读器</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="./styles.css">
+    <script defer src="./viewer.js"></script>
+  </head>
+  <body>
+    <input id="report-file" type="file" accept=".json,application/json" hidden>
+    <div id="import-error" class="viewer-message" role="alert" hidden></div>
+    <p id="import-status" class="viewer-status" role="status" aria-live="polite"></p>
+    <div id="viewer-home">
+      <header class="topbar">
+        <a class="brand" href="./"><span class="brand-mark">v<span>p</span></span>VisPaper<span class="brand-caption">PAPERS, MADE READABLE</span></a>
+        <span class="viewer-caption">论文阅读器</span>
+      </header>
+      <main class="viewer-main">
+        <section class="viewer-intro">
+          <p class="eyebrow"><span class="status-dot"></span>沿着证据读懂论文</p>
+          <h1>带上讲解，<br>从这里开始读。</h1>
+          <p class="viewer-dek">打开 VisPaper 生成的 JSON，在六段讲解中理解问题、方法和实验。点击出处，回到论文原文。</p>
+        </section>
+        <section id="drop-zone" class="import-card" aria-labelledby="import-title">
+          <span class="import-mark" aria-hidden="true">↳</span>
+          <h2 id="import-title">把讲解 JSON 拖到这里</h2>
+          <p>也可以从电脑上选择文件。</p>
+          <div class="import-actions">
+            <button class="primary-button" data-open-report>选择 JSON 文件 <span aria-hidden="true">↗</span></button>
+            <button id="load-demo" class="secondary-button">先读一份示例 →</button>
+          </div>
+          <p class="import-privacy">文件在当前浏览器中读取，不会上传。</p>
+        </section>
+        <section class="viewer-guide" aria-labelledby="guide-title">
+          <h2 id="guide-title">从论文到阅读器</h2>
+          <ol>
+            <li><span>01</span><div><h3>在本机生成讲解</h3><p>让 VisPaper CLI 处理论文，保留讲解、图表和原文证据。</p></div></li>
+            <li><span>02</span><div><h3>带上便携 JSON</h3><p>选择生成的 <code>report.portable.json</code>，其中已包含原页图片。</p></div></li>
+            <li><span>03</span><div><h3>按自己的节奏读</h3><p>逐步查看流程、比较实验数据，随时核对原文。</p></div></li>
+          </ol>
+          <details class="viewer-cli"><summary>查看 CLI 命令</summary><pre><code>vispaper explain paper.pdf --format json
+
+# 将已有讲解打包为便携 JSON
+vispaper export output/paper/report.json</code></pre></details>
+        </section>
+      </main>
+      <footer><span class="brand">VisPaper</span><p>理解一个问题，沿着证据继续追问。</p><span>本地生成 · 浏览器阅读</span></footer>
+    </div>
+    <div id="reader-root" hidden></div>
+    <noscript><p class="viewer-message">请启用 JavaScript，以打开讲解和查看交互图表。</p></noscript>
+  </body>
+</html>

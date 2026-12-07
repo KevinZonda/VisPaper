@@ -17,7 +17,7 @@ import {
   validateNarrative,
 } from "./validation.js";
 import { extractSource } from "./source.js";
-import { renderReport } from "./render.js";
+import { renderReport, type OutputFormat } from "./render.js";
 import { loadRequiredSkills } from "./skills.js";
 import { groundQuotes } from "./grounding.js";
 
@@ -26,9 +26,11 @@ export interface PipelineOptions {
   sourceUrl?: string;
   output: string;
   provider: AIProvider;
+  excerpts?: AIProvider;
   writer?: AIProvider;
   reviewer?: AIProvider;
   reader: ReaderOptions;
+  format?: OutputFormat;
   force?: boolean;
   signal?: AbortSignal;
   log?: (message: string) => void;
@@ -222,7 +224,7 @@ export async function explainPaper(options: PipelineOptions): Promise<Report> {
         const extracted = await structured({
           ...common,
           name: `excerpts-${i + 1}`,
-          provider: options.provider,
+          provider: options.excerpts ?? options.provider,
           schema: excerptSchema,
           prompt: `Extract 6-10 short, representative VERBATIM passages from this paper chunk. Cover its problem, prior work, method, experimental numbers WITH method/metric labels, and limitations when present. Prefer short continuous passages of 1-3 sentences. Keep exact wording and source punctuation; preserve hyphens in line-broken words. Never join material from different pages, separated paragraphs, or nonconsecutive table rows into one quote. Omit reference-list entries. Page numbers are explicitly marked.\n${part}`,
           prepare: (value) => ({
@@ -323,12 +325,17 @@ export async function explainPaper(options: PipelineOptions): Promise<Report> {
       },
     };
     await saveJSON(join(options.output, "report.json"), report);
-    log("Rendering portable HTML");
-    await renderReport(report, options.output);
+    log(
+      options.format === "json"
+        ? "Exporting portable JSON"
+        : "Rendering portable report",
+    );
+    await renderReport(report, options.output, options.format);
     await saveJSON(join(options.output, "run.json"), {
       status: "complete",
       started,
       completed: report.generatedAt,
+      format: options.format ?? "both",
       provider: options.provider.name,
       input: options.input,
     });

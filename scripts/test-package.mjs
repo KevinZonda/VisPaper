@@ -54,6 +54,9 @@ try {
     "dist/cli.js",
     "dist/client.bundle.js",
     "dist/styles.css",
+    "dist/viewer/index.html",
+    "dist/viewer/viewer.js",
+    "dist/viewer/demo.json",
     "scripts/extract_pdf.py",
     "skills/required.json",
     "examples/override-gap/report.json",
@@ -101,6 +104,32 @@ try {
   assert.ok(
     (await readFile(rendered.html, "utf8")).includes("data:image/jpeg;base64,"),
   );
+  const exported = JSON.parse(
+    await run(cli, [
+      "export",
+      join(demo.output, "report.json"),
+      "-o",
+      join(work, "portable"),
+      "--json",
+    ]),
+  );
+  assert.equal(exported.html, undefined);
+  const portable = JSON.parse(await readFile(exported.portable, "utf8"));
+  assert.ok(
+    portable.source.pages.every((page) =>
+      page.image.startsWith("data:image/jpeg;base64,"),
+    ),
+  );
+  const moved = JSON.parse(
+    await run(cli, [
+      "render",
+      exported.portable,
+      "-o",
+      join(work, "moved report"),
+      "--json",
+    ]),
+  );
+  assert.ok((await readFile(moved.html, "utf8")).includes("新知识写进去了"));
   const preview = spawn(cli, ["serve", demo.output, "--port", "0", "--json"], {
     cwd: work,
     stdio: ["ignore", "pipe", "pipe"],
@@ -152,9 +181,23 @@ try {
   );
 
   const fake = join(temp, "model-fixture.mjs");
+  const trace = join(temp, "model-calls.jsonl");
   await writeFile(
     fake,
-    `#!/usr/bin/env node\nimport{readFileSync,writeFileSync}from'node:fs';const args=process.argv;if(args.includes('--version')){console.log('fixture-cli 1.0');process.exit(0);}let input='';for await(const chunk of process.stdin)input+=chunk;const schema=JSON.parse(readFileSync(args[args.indexOf('--output-schema')+1],'utf8'));const name=schema.properties.sections?'narrative':'analysis';writeFileSync(args[args.indexOf('--output-last-message')+1],readFileSync(${JSON.stringify(teaching.output)}+'/'+name+'.json'));\n`,
+    [
+      "#!/usr/bin/env node",
+      "import{readFileSync,writeFileSync,appendFileSync}from'node:fs';",
+      "const args=process.argv;if(args.includes('--version')){console.log('fixture-cli 1.0');process.exit(0);}",
+      "let input='';for await(const chunk of process.stdin)input+=chunk;",
+      "const arg=args[args.indexOf('--output-schema')+1];const schema=JSON.parse(arg.startsWith('{')?arg:readFileSync(arg,'utf8'));",
+      "const name=schema.properties.sections?'narrative':schema.properties.issues?'review':schema.properties.excerpts?'excerpts':'analysis';",
+      "const fixture=" + JSON.stringify(teaching.output) + ";",
+      "appendFileSync(" +
+        JSON.stringify(trace) +
+        ",JSON.stringify({name,model:args.includes('--model')?args[args.indexOf('--model')+1]:null})+'\\n');",
+      "const e=JSON.parse(readFileSync(fixture+'/analysis.json')).evidence[0];const text=name==='review'?JSON.stringify({summary:'Fixture review',issues:[]}):name==='excerpts'?JSON.stringify({excerpts:[{page:e.page,quote:e.quote,topic:'background'}]}):readFileSync(fixture+'/'+name+'.json','utf8');",
+      "writeFileSync(args[args.indexOf('--output-last-message')+1],text);",
+    ].join("\n"),
   );
   await chmod(fake, 0o755);
   const config = join(work, "config.json");
@@ -189,6 +232,24 @@ try {
     ]),
   );
   assert.ok((await readFile(local.html, "utf8")).includes("找到答案之后"));
+  const jsonOnly = JSON.parse(
+    await run(cli, [
+      "explain",
+      join(installed, "tests/fixtures/teaching-paper.md"),
+      "--config",
+      config,
+      "--format",
+      "json",
+      "-o",
+      join(work, "json only"),
+      "--json",
+    ]),
+  );
+  assert.equal(jsonOnly.html, undefined);
+  assert.ok(
+    (await readFile(jsonOnly.portable, "utf8")).includes("找到答案之后"),
+  );
+  await assert.rejects(readFile(join(jsonOnly.output, "index.html")), /ENOENT/);
 
   const pdf = await readFile(
     join(installed, "tests/fixtures/teaching-paper.pdf"),
@@ -218,8 +279,139 @@ try {
   assert.ok(
     (await readFile(remote.html, "utf8")).includes("data:image/jpeg;base64,"),
   );
+  const named = join(work, "named.json");
+  const namedConfig = {
+    version: 1,
+    providers: {
+      extractor: {
+        backend: "codex",
+        command: fake,
+        model: "extract-model",
+        timeoutMs: 30000,
+      },
+      reader: {
+        backend: "codex",
+        command: fake,
+        model: "read-model",
+        timeoutMs: 30000,
+      },
+      writer: {
+        backend: "codex",
+        command: fake,
+        model: "write-model",
+        timeoutMs: 30000,
+      },
+      judge: {
+        backend: "mcode",
+        command: fake,
+        model: "review-model",
+        timeoutMs: 30000,
+      },
+    },
+    pipeline: {
+      excerpts: "extractor",
+      analysis: "reader",
+      narrative: "writer",
+      review: "judge",
+    },
+  };
+  await writeFile(named, JSON.stringify(namedConfig));
+  const resolved = JSON.parse(
+    await run(cli, ["config", "--config", named, "--json"]),
+  );
+  assert.deepEqual(resolved.pipeline, namedConfig.pipeline);
+  assert.equal(resolved.providers.writer.model, "write-model");
+  const pages = (
+    await readFile(join(installed, "tests/fixtures/teaching-paper.md"), "utf8")
+  ).split("\n<!-- page -->\n");
+  const longPaper = join(work, "long-paper.md");
+  await writeFile(
+    longPaper,
+    pages.map((page) => page.repeat(24)).join("\n<!-- page -->\n"),
+  );
+  await writeFile(trace, "");
+  await run(cli, [
+    "explain",
+    longPaper,
+    "--config",
+    named,
+    "-o",
+    join(work, "named report"),
+    "--format",
+    "json",
+    "--json",
+  ]);
+  const calls = (await readFile(trace, "utf8"))
+    .trim()
+    .split("\n")
+    .map(JSON.parse);
+  assert.ok(calls.filter((call) => call.name === "excerpts").length >= 2);
+  for (const call of calls)
+    assert.equal(
+      call.model,
+      {
+        excerpts: "extract-model",
+        analysis: "read-model",
+        narrative: "write-model",
+        review: "review-model",
+      }[call.name],
+    );
+  for (const stage of ["analysis", "narrative", "review"])
+    assert.equal(calls.filter((call) => call.name === stage).length, 1);
+  await writeFile(trace, "");
+  const disabled = JSON.parse(
+    await run(cli, [
+      "explain",
+      join(installed, "tests/fixtures/teaching-paper.md"),
+      "--config",
+      named,
+      "--reviewer",
+      "none",
+      "-o",
+      join(work, "no review"),
+      "--format",
+      "json",
+      "--json",
+    ]),
+  );
+  await assert.rejects(
+    readFile(join(disabled.output, "review.json")),
+    /ENOENT/,
+  );
+  assert.ok(!(await readFile(trace, "utf8")).includes("review-model"));
+  await writeFile(trace, "");
+  await run(cli, [
+    "explain",
+    join(installed, "tests/fixtures/teaching-paper.md"),
+    "--config",
+    named,
+    "--model",
+    "override-model",
+    "-o",
+    join(work, "model override"),
+    "--format",
+    "json",
+    "--json",
+  ]);
+  const overrides = (await readFile(trace, "utf8"))
+    .trim()
+    .split("\n")
+    .map(JSON.parse);
+  assert.deepEqual(
+    overrides.map((call) => call.model),
+    ["override-model", "override-model", "review-model"],
+  );
+  const badConfig = join(work, "bad.json");
+  await writeFile(
+    badConfig,
+    JSON.stringify({ ...namedConfig, pipeline: { analysis: "typo" } }),
+  );
+  await assert.rejects(
+    run(cli, ["explain", "does-not-exist.pdf", "--config", badConfig]),
+    /pipeline.analysis: Unknown provider/,
+  );
   console.log(
-    "PASS: version, help, real demo, render, serve, doctor, local explain, URL explain, and JSON output.",
+    "PASS: installed CLI, exports, local/URL input, named stage routing, per-profile models, review disabling, CLI overrides, and startup validation.",
   );
   console.log(
     "Model calls used deterministic fixtures; no live AI request was made.",

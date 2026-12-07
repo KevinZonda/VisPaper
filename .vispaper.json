@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "providers": {
+    "reader": { "backend": "codex", "timeoutMs": 180000 },
+    "writer": { "backend": "codex", "timeoutMs": 180000 },
+    "reviewer": { "backend": "mcode", "timeoutMs": 120000 }
+  },
+  "pipeline": {
+    "excerpts": "reader",
+    "analysis": "reader",
+    "narrative": "writer",
+    "review": "reviewer"
+  }
+}

@@ -5,9 +5,9 @@ import { extractSource } from "./source.js";
 import { analysisSchema, narrativeSchema, type Report } from "./schema.js";
 import { validateAnalysis, validateNarrative } from "./validation.js";
 import { saveJSON } from "./pipeline.js";
-import { renderReport } from "./render.js";
+import { renderReport, type OutputFormat } from "./render.js";
 
-export async function createDemo(output: string): Promise<Report> {
+export async function createDemo(output: string, format: OutputFormat = "both"): Promise<Report> {
   await mkdir(output, { recursive: true });
   const source = await extractSource(
     fileURLToPath(new URL("../tests/fixtures/teaching-paper.md", import.meta.url)),
@@ -322,6 +322,6 @@ export async function createDemo(output: string): Promise<Report> {
   await saveJSON(join(output, "analysis.json"), analysis);
   await saveJSON(join(output, "narrative.json"), narrative);
   await saveJSON(join(output, "report.json"), report);
-  await renderReport(report, output);
+  await renderReport(report, output, format);
   return report;
 }

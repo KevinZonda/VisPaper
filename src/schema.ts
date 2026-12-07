@@ -174,5 +174,48 @@ export interface Report {
   verification: { passed: boolean; checks: string[]; warnings: string[] };
 }
 
+// Reports are also opened directly in the browser, outside the generation pipeline.
+export const inlineImagePattern = /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
+const httpURL = z.url({ protocol: /^https?$/ });
+export const reportSchema = z.object({
+  version: z.literal(1),
+  generatedAt: z.iso.datetime(),
+  provider: text,
+  reader: z.object({
+    audience: text,
+    minutes: z.number().int().min(3).max(60),
+    language: z.enum(["zh", "en"]),
+  }).strict(),
+  source: z.object({
+    version: z.literal(1),
+    title: text,
+    fileName: text,
+    kind: z.enum(["pdf", "text"]),
+    sha256: z.string().regex(/^[a-f0-9]{64}$/i),
+    originUrl: httpURL.optional(),
+    pages: z.array(z.object({
+      number: z.number().int().positive(),
+      text: z.string().max(400000),
+      image: z.string().min(1).optional(),
+    }).strict()).min(1),
+    warnings: z.array(text),
+    attribution: z.object({
+      url: httpURL,
+      version: text,
+      authors: z.array(text).min(1),
+      license: text,
+      licenseUrl: httpURL,
+      adaptationNotice: text,
+    }).strict().optional(),
+  }).strict(),
+  analysis: analysisSchema,
+  narrative: narrativeSchema,
+  verification: z.object({
+    passed: z.boolean(),
+    checks: z.array(text),
+    warnings: z.array(text),
+  }).strict(),
+}).strict();
+
 export const jsonSchema = (schema: z.ZodType): Record<string, unknown> =>
   z.toJSONSchema(schema) as Record<string, unknown>;

@@ -5,10 +5,10 @@ import { analysisSchema, narrativeSchema, type Report } from "./schema.js";
 import { extractSource } from "./source.js";
 import { validateAnalysis, validateNarrative } from "./validation.js";
 import { saveJSON } from "./pipeline.js";
-import { renderReport } from "./render.js";
+import { renderReport, type OutputFormat } from "./render.js";
 
 /** Render the checked-in real-paper example without another model call. */
-export async function createPaperExample(output: string): Promise<Report> {
+export async function createPaperExample(output: string, format: OutputFormat = "both"): Promise<Report> {
   const example = fileURLToPath(
     new URL("../examples/override-gap/", import.meta.url),
   );
@@ -42,7 +42,7 @@ export async function createPaperExample(output: string): Promise<Report> {
   }))
     await saveJSON(join(output, `${name}.json`), value);
   await copyFile(join(example, "review.json"), join(output, "review.json"));
-  await renderReport(result, output);
+  await renderReport(result, output, format);
   await saveJSON(join(output, "run.json"), {
     status: "complete",
     example: "arXiv:2604.23750v3",

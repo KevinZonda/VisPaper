@@ -1,6 +1,6 @@
 # VisPaper
 
-把本地论文转成带原文出处的交互式 HTML。先讲背景和问题，再解释已有方法、本文方法、实验与适用边界。
+把本地论文转成带原文出处的交互式讲解，可导出离线 HTML，或将便携 JSON 导入独立 Viewer。先讲背景和问题，再解释已有方法、本文方法、实验与适用边界。
 
 项目使用 TypeScript。AI 通过本机的 `kimi`、`mcode`、`codex` CLI 调用，复用已有登录；PDF 文本与原页图像由本地 Python / PyMuPDF 提取。
 
@@ -24,7 +24,7 @@ vispaper serve output/demo
 
 访问终端显示的 `http://127.0.0.1:4173`，也可以直接打开 `output/demo/index.html`。HTML 内嵌可视化脚本、数据和 PDF 原页图像，不依赖 CDN。
 
-安装后可以在任意目录运行 `vispaper`。输入、输出与 `.vispaper.json` 配置文件相对于调用时的目录；内置示例、写作 SKILL 和 PDF 工具则从安装目录加载。`vispaper --help` 查看参数，`vispaper --version` 查看版本。`doctor` 检查 Node、Python / PyMuPDF 和模型 CLI，普通检查不调用模型。
+安装后可以在任意目录运行 `vispaper`。输入、输出与 `.vispaper.json` 配置文件相对于调用时的目录；内置示例、写作 SKILL 和 PDF 工具则从安装目录加载。`vispaper --help` 查看参数，`vispaper --version` 查看版本。`doctor` 检查 Node、Python / PyMuPDF 和当前编排使用的连接，普通检查不调用模型。
 
 用户配置可放在 `~/.config/vispaper/config.json`（设置了 `XDG_CONFIG_HOME` 时使用其下的 `vispaper/config.json`）。项目配置在其上按字段覆盖，适合保存与工作目录无关的 Python 和模型 CLI 路径，例如：
 
@@ -57,6 +57,40 @@ npm run example:generate
 
 原有的虚构检索材料保留为测试样本，可用 `npm run demo:teaching` 查看。
 
+## 独立 Viewer 与 GitHub Pages
+
+Viewer 是纯静态页面，支持选择或拖入 JSON。讲解文件在浏览器本地读取，不会上传；图表、公式、流程与原文证据复用离线 HTML 的渲染代码。页面内置一份明确标注的虚构教学示例，可先体验阅读流程。
+
+```bash
+# 只构建静态 Viewer，不需要 Python、模型 CLI 或账号
+npm ci
+npm run build:viewer
+
+# 在项目根目录预览
+npm run vispaper -- serve dist/viewer
+```
+
+构建产物在 `dist/viewer/`，可以整体放到静态托管服务；路径均相对当前目录，可部署到 GitHub Pages 的 `/VisPaper/` 项目子路径。
+
+本机生成讲解后，选择 `report.portable.json`：
+
+```bash
+# 默认同时生成 index.html 和 report.portable.json
+vispaper explain paper.pdf --out output/my-paper
+
+# 生成给 Viewer 使用的便携 JSON，跳过 HTML
+vispaper explain paper.pdf --format json --out output/my-paper
+
+# 已有 report.json 无需重新调用模型，直接内嵌原页图片
+vispaper export output/my-paper/report.json
+```
+
+`report.json` 保留相对图片路径，便于编辑；`report.portable.json` 内嵌原页图片，可单独移动和分享。Viewer 也接受没有图片依赖的文本报告，以及旧版 HTML 的“下载讲解数据”文件。带有 `assets/` 图片路径的普通报告会提示先执行 `export`；单文件导入上限为 100 MiB。便携 JSON 包含讲解与原页内容，分享此文件也会分享这些内容。
+
+`--format both|json|html` 控制生成文件，默认 `both`；`--json` 仍只控制终端结果格式。`demo` 和 `render` 同样支持 `--format`。`--format json` 不会删除输出目录里以前生成的 HTML，本次实际产物以终端结果为准；`explain` 也会在 `run.json` 中记录本次格式。
+
+仓库提供 [Viewer Pages 工作流](.github/workflows/viewer-pages.yml)。在仓库 **Settings → Pages → Build and deployment → Source** 选择 **GitHub Actions**，推送到 `master` 或手动运行该工作流即可构建并发布 `dist/viewer/`。工作流不处理用户论文、不调用模型；发布目录包含阅读器与教学示例。配置步骤参见 [GitHub 官方文档](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)。
+
 ## 处理自己的论文
 
 ```bash
@@ -88,9 +122,9 @@ npm run vispaper -- explain examples/2604.23750v3.pdf \
   --out output/override-gap
 ```
 
-`--reviewer` 为可选的额外模型审查；审查指出严重错误时停止 HTML 导出，并将问题保存到 `review.json`。程序不会静默换模型或忽略审查失败。
+`--reviewer` 为可选的额外模型审查；审查指出严重错误时停止报告导出，并将问题保存到 `review.json`。程序不会静默换模型或忽略审查失败。
 
-默认沿用每个 CLI 的模型配置。`--model NAME` 只覆盖主 provider；其余模型可以在配置文件中分别指定。`Ctrl+C` 会取消当前模型调用并终止其进程组。默认每次调用超时 600 秒，可通过 `--timeout 180` 调整。
+每个连接可分别设置模型；未设置时沿用 CLI 自身的模型配置。`--model NAME` 覆盖摘录、分析、讲解阶段的模型，审查阶段保留其连接配置。`Ctrl+C` 会取消当前模型调用并终止其进程组。默认每次调用超时 600 秒，可通过 `--timeout 180` 调整。
 
 ## 强制装载的写作 SKILL
 
@@ -108,22 +142,23 @@ npm run vispaper -- explain examples/2604.23750v3.pdf \
 
 ## 输出和修改
 
-每次运行保存：
+默认生成保存以下文件；`--format json` 跳过 HTML，`--format html` 跳过便携 JSON：
 
 ```text
 output/my-paper/
-  index.html       可离线阅读的最终讲解
-  source.json      原文、页码和文件摘要
-  analysis.json    证据与原子主张
-  narrative.json   六段讲解与可视化规格
-  report.json      汇总产物，可重新渲染
-  review.json      可选模型审查
-  run.json         本次运行状态，失败时包含原因
-  assets/          PDF 和原页图像
-  .cache/          通过校验的阶段缓存及原始回答
+  index.html             可离线阅读的最终讲解
+  report.portable.json   含原页图片，可直接导入 Viewer
+  source.json            原文、页码和文件摘要
+  analysis.json          证据与原子主张
+  narrative.json         六段讲解与可视化规格
+  report.json            可编辑的汇总产物，图片使用相对路径
+  review.json            可选模型审查
+  run.json               本次运行状态，失败时包含原因
+  assets/                PDF 和原页图像
+  .cache/                通过校验的阶段缓存及原始回答
 ```
 
-重跑相同命令可复用已通过校验的阶段。缓存键包含 prompt、schema、provider、显式模型配置和命令路径；CLI 内部的默认模型或配置改变后，使用 `--force` 刷新缓存。无效输出最多修复一次，仍失败则停止并保留原始回答。中间文件和缓存包含论文内容，均保存在指定输出目录中，默认被 Git 忽略。
+重跑相同命令可复用已通过校验的阶段。缓存键包含 prompt、schema、连接名称、backend、显式模型配置、命令路径和连接超时；CLI 内部的默认模型或配置改变后，使用 `--force` 刷新缓存。无效输出最多修复一次，仍失败则停止并保留原始回答。中间文件和缓存包含论文内容，均保存在指定输出目录中，默认被 Git 忽略。
 
 修改 `report.json` 中的讲解或图表后，重新渲染，不再调用模型：
 
@@ -136,6 +171,8 @@ npm run vispaper -- render output/my-paper/report.json
 ```bash
 npm run vispaper -- schemas --out schemas
 ```
+
+结构定义包含 `analysis.schema.json`、`narrative.schema.json` 和完整的 `report.schema.json`。CLI 与 Viewer 共享完整报告校验，包含版本、页码、引文、引用、数值与六段顺序；这些检查仍不等于语义正确性审查。
 
 ## 模型连接层
 
@@ -151,7 +188,39 @@ Codex 使用只读 sandbox；mcode 使用其默认的 `smart` 权限策略，并
 
 Kimi 和 mcode 在本机提供 `acp` 子命令；当前 Codex 提供原生 `exec` 与 app-server。这个项目需要一次性结构化生成、缓存和可重跑阶段，因此 CLI 是当前共同可用的接入方式。ACP 适合后续需要长期会话、客户端权限交互和实时工具事件时接入。届时实现新的 `AIProvider`，无需改证据结构、讲解结构或渲染器。当前没有宣称已实现 ACP。
 
-可选配置：将 `vispaper.config.example.json` 复制为 `.vispaper.json`，或显式 `--config FILE`。配置可设置三个 CLI 的路径、模型、超时，以及 writer / reviewer。无需填写 API key。`VISPAPER_PYTHON` 可以指定安装了 PyMuPDF 的 Python 路径。
+连接配置与阶段绑定分开定义。项目中已提供 [.vispaper.json](.vispaper.json)，也可以复制 [vispaper.config.example.json](vispaper.config.example.json) 后修改，或通过 `--config FILE` 指定文件：
+
+```json
+{
+  "version": 1,
+  "providers": {
+    "reader": { "backend": "codex", "timeoutMs": 180000 },
+    "writer": { "backend": "codex", "timeoutMs": 180000 },
+    "reviewer": { "backend": "mcode", "timeoutMs": 120000 }
+  },
+  "pipeline": {
+    "excerpts": "reader",
+    "analysis": "reader",
+    "narrative": "writer",
+    "review": "reviewer"
+  }
+}
+```
+
+连接名称可自定义；每个连接支持 backend（kimi / mcode / codex）、command、model、timeoutMs。reader 和 writer 即使共用同一个 CLI，也可以设置不同的 model。未显式设置 command 的命名连接会继承用户配置中相应内置 backend 的可执行文件路径；模型和超时仍由该连接单独决定。登录沿用 CLI，无需在这里填写 API key。
+
+配置按“默认值 → 用户配置 → 项目配置”合并；项目中未填写的连接字段保留用户设置。相同文件中新 pipeline 字段优先于旧 defaultProvider / stages 字段。原有配置继续有效，不会删除已设置的命令路径和模型。切换某个连接的 backend 时，会清除它之前继承的 command / model，避免把另一种 CLI 的参数传给旧可执行文件。
+
+单次调用可继续覆盖：
+
+- `--provider NAME`：将摘录、分析、讲解三阶段一起改用该连接。
+- `--excerpts NAME`、`--analysis NAME`、`--writer NAME`：分别覆盖对应阶段，优先于通用 `--provider`。
+- `--reviewer NAME`：指定审查连接；`--reviewer none` 或配置 `"review": null` 关闭审查。
+- `--model NAME` 覆盖三个生成阶段的模型；`--timeout SECONDS` 覆盖所有阶段的单次超时。
+
+`vispaper config --json` 显示合并后的文件配置和阶段绑定，方便检查实际连接路径。单次 model / timeout 参数不会写回配置文件。未知连接、未指定 backend 的新连接、错误参数和非法超时会在读取论文、调用模型之前报错。普通 doctor 仅检查当前 pipeline 使用的连接，也可以 `vispaper doctor --provider writer` 单独检查。
+
+`VISPAPER_PYTHON` 可以指定安装了 PyMuPDF 的 Python 路径。
 
 参考：[ACP](https://agentclientprotocol.com/get-started/introduction)、[Kimi Code](https://moonshotai.github.io/kimi-code/)。实际参数以已安装 CLI 的 `--help` 为准。
 
@@ -194,5 +263,14 @@ node scripts/browser-qa.mjs http://127.0.0.1:4173 output/qa
 ```
 
 它检查桌面 / 手机溢出、图表是否渲染、流程按钮和证据弹窗，并保存截图。此脚本需要浏览器扩展及 daemon；不影响普通生成和离线阅读。
+
+独立 Viewer 的验收脚本为 `scripts/viewer-qa.mjs`，覆盖项目子路径、示例、文件导入、拖入、重复导入、错误恢复、移动端、图表、公式、证据原页与便携下载：
+
+```bash
+node scripts/viewer-qa.mjs http://127.0.0.1:4173/ \
+  output/my-paper/report.portable.json output/qa-viewer
+```
+
+脚本的完整图表、公式和原页检查使用真实示例报告；可先运行 `vispaper demo -o output/my-paper`。若扩展未开启本地文件访问权限，脚本会用已读取的测试数据构造浏览器 `File`，验证同一文件输入处理逻辑，不操作系统文件选择框。
 
 真实论文示例的出处、改编说明和许可见 [examples/override-gap/README.md](examples/override-gap/README.md)。`teaching-paper.md` 与对应 PDF 是本项目编写的虚构测试材料，其中测量值不代表真实研究结果。

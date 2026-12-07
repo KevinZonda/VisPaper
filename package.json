@@ -22,10 +22,11 @@
     "doctor": "tsx src/cli.ts doctor",
     "demo": "tsx src/cli.ts demo",
     "demo:teaching": "tsx src/cli.ts demo --teaching",
-    "example:generate": "tsx src/cli.ts explain examples/2604.23750v3.pdf --provider codex --writer codex --reviewer mcode --audience '了解机器学习基础，希望通过具体例子理解 LoRA、超网络和知识冲突的新读者' --minutes 15 --out output/override-gap",
+    "example:generate": "tsx src/cli.ts explain examples/2604.23750v3.pdf --audience '了解机器学习基础，希望通过具体例子理解 LoRA、超网络和知识冲突的新读者' --minutes 15 --out output/override-gap",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test tests/*.test.ts",
-    "build": "tsc && node scripts/build-client.mjs",
+    "build": "tsc && node scripts/build-client.mjs && npm run build:viewer",
+    "build:viewer": "tsx scripts/build-viewer.ts",
     "prepack": "npm run build",
     "install:cli": "npm run build && npm link --ignore-scripts",
     "test:package": "node scripts/test-package.mjs"

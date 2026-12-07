@@ -125,14 +125,17 @@ export function invocation(
 
 export class CliProvider implements AIProvider {
   constructor(
-    public readonly name: ProviderName,
+    public readonly backend: ProviderName,
     private readonly options: ProviderOptions = {},
+    public readonly name: string = backend,
   ) {}
   get cacheKey(): string {
     return JSON.stringify({
       name: this.name,
+      backend: this.backend,
       command: this.options.command,
       model: this.options.model,
+      timeoutMs: this.options.timeoutMs,
     });
   }
   async complete(request: CompletionRequest): Promise<CompletionResult> {
@@ -140,9 +143,9 @@ export class CliProvider implements AIProvider {
     const start = Date.now();
     try {
       const transportSchema = request.schema
-        ? this.name === "codex"
+        ? this.backend === "codex"
           ? codexSchema(request.schema)
-          : this.name === "mcode"
+          : this.backend === "mcode"
             ? mcodeSchema(request.schema)
             : request.schema
         : undefined;
@@ -152,12 +155,12 @@ export class CliProvider implements AIProvider {
           JSON.stringify(transportSchema),
         );
       const command = invocation(
-        this.name,
+        this.backend,
         request.prompt,
         cwd,
         this.options,
         !!request.schema,
-        this.name === "mcode" && request.schema
+        this.backend === "mcode" && request.schema
           ? JSON.stringify(transportSchema)
           : undefined,
       );
