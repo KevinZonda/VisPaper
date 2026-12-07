@@ -4,6 +4,7 @@ import type { Report } from "./schema.js";
 import { visualEntries } from "./content.js";
 import { chartSpec } from "./charts.js";
 import { layoutDiagram } from "./diagram.js";
+import { renderInlineMath } from "./format.js";
 
 export function mountReader(container: HTMLElement, report: Report): () => void {
   const controller = new AbortController();
@@ -77,8 +78,8 @@ export function mountReader(container: HTMLElement, report: Report): () => void 
       )!;
       let current = 0;
       const update = (): void => {
-        root.querySelector(".step-detail")!.textContent =
-          visual.steps[current]!.detail;
+        root.querySelector(".step-detail")!.innerHTML =
+          renderInlineMath(visual.steps[current]!.detail);
         root.querySelector(".step-count")!.textContent =
           `${current + 1} / ${visual.steps.length}`;
         for (const button of root.querySelectorAll<HTMLButtonElement>(
