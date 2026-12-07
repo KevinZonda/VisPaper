@@ -7,16 +7,16 @@ const usage = (overrides: Partial<PiTokenUsage> = {}): PiTokenUsage => ({
   input: 20, output: 10, cacheRead: 80, cacheWrite: 0, totalTokens: 110, cacheReadReported: true, ...overrides,
 });
 test("frontend usage shows exact totals, unknown counters, partial cache coverage and lower bounds", () => {
-  assert.equal(formatTokenUsage(), "In: -- (Cache --), Out: --");
+  assert.equal(formatTokenUsage(), "↑ -- (c --) ↓ --");
   const meter = new PiUsageMeter();
   meter.add(usage({ input: 500, cacheRead: 500, output: 100, totalTokens: 1100 }));
-  assert.equal(formatTokenUsage(meter.snapshot()), "In: 1,000 (Cache 50.0%), Out: 100");
+  assert.equal(formatTokenUsage(meter.snapshot()), "↑ 1,000 (c 50.0%) ↓ 100");
   meter.add(usage({ input: 100, cacheRead: 0, output: 20, cacheReadReported: false }));
-  assert.equal(formatTokenUsage(meter.snapshot()), "In: 1,100 (Cache 50.0% · 1/2), Out: 120");
+  assert.equal(formatTokenUsage(meter.snapshot()), "↑ 1,100 (c 50.0% · 1/2) ↓ 120");
   meter.add(usage({ input: 0, output: 0, cacheRead: 0, totalTokens: 0, cacheReadReported: false }));
-  assert.equal(formatTokenUsage(meter.snapshot()), "In: ≥1,100 (Cache 50.0% · 1/3), Out: ≥120");
+  assert.equal(formatTokenUsage(meter.snapshot()), "↑ ≥1,100 (c 50.0% · 1/3) ↓ ≥120");
   const emptyCache = new PiUsageMeter(); emptyCache.add(usage({ input: 100, cacheRead: 0 }));
-  assert.equal(formatTokenUsage(emptyCache.snapshot()), "In: 100 (Cache 0.0%), Out: 10");
+  assert.equal(formatTokenUsage(emptyCache.snapshot()), "↑ 100 (c 0.0%) ↓ 10");
 });
 
 test("independent attempts retain weighted cache statistics without mutating snapshots", () => {

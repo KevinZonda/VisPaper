@@ -40,7 +40,7 @@ test("React prerequisite controls reflect saved cards and generation state", asy
   const running = renderToStaticMarkup(createElement(PrerequisiteCard, { report, index: 0, hidden: false, connected: true,
     state: { running: true, usage: meter.snapshot(), message: "核对出处" } }));
   assert.match(running, /data-enrich-prerequisite="0" disabled=""/);
-  assert.ok(running.includes("In: 1,000 (Cache 50.0%), Out: 100"));
+  assert.ok(running.includes("↑ 1,000 (c 50.0%) ↓ 100"));
   assert.ok(running.includes("核对出处"));
   assert.ok(!running.includes('data-cancel-prerequisite="0" hidden'));
 }));

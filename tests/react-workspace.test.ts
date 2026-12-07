@@ -40,7 +40,7 @@ test("React task cards expose independent token totals and only valid task actio
     { id: "fail", status: "failed", error: "Fixture failure", logs: [] },
   ];
   const html = render(state({ session: session(jobs), tab: "queue" }));
-  assert.ok(html.includes("In: 1,000 (Cache 50.0%), Out: 100"));
+  assert.ok(html.includes("↑ 1,000 (c 50.0%) ↓ 100"));
   assert.ok(html.includes('data-task-action="prioritize" data-task-id="wait"'));
   assert.ok(!html.includes('data-task-action="prioritize" data-task-id="run"'));
   assert.ok(html.includes('data-task-action="retry" data-task-id="fail"'));

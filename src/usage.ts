@@ -79,5 +79,5 @@ export function formatTokenUsage(usage?: PiUsageSummary): string {
   const input = usage?.reportedRequests ? count(usage.inputTokens) : "--";
   const output = usage?.reportedRequests ? count(usage.outputTokens) : "--";
   const cache = usage?.cacheReadPercentage == null ? "--" : `${usage.cacheReadPercentage.toFixed(1)}%${usage.cacheReportedRequests < usage.requests ? ` · ${usage.cacheReportedRequests}/${usage.requests}` : ""}`;
-  return `In: ${input} (Cache ${cache}), Out: ${output}`;
+  return `↑ ${input} (c ${cache}) ↓ ${output}`;
 }

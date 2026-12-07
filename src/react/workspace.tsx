@@ -30,8 +30,7 @@ export function TaskCard({ job, book, editable, busy, actions }: {
   const seconds = job.startedAt ? Math.max(0, Math.round((Date.parse(job.endedAt ?? new Date().toISOString()) - Date.parse(job.startedAt)) / 1000)) : undefined;
   return <article className="workspace-item" data-job-id={job.id}>
     <div className="workspace-item-head"><h3>{book?.title ?? job.label ?? job.id}</h3><span className={`task-badge task-${job.status}`}>{statusNames[job.status]}{job.position ? ` #${job.position}` : ""}</span></div>
-    <p className="workspace-meta">{date(job.createdAt)}{seconds === undefined ? "" : ` · ${seconds} 秒`}{job.attempts ? ` · 第 ${job.attempts} 次执行` : ""}{job.reused ? " · 复用已有结果" : ""}</p>
-    <p className="token-usage" data-token-usage title={usageHint} hidden={!job.piUsage && !active}>{formatTokenUsage(job.piUsage)}</p>
+    <p className="workspace-meta">{date(job.createdAt)}{seconds === undefined ? "" : ` · ${seconds} 秒`}{job.attempts ? ` · 第 ${job.attempts} 次执行` : ""}{job.reused ? " · 复用已有结果" : ""}{" "}<span className="task-token-usage" data-token-usage title={usageHint} hidden={!job.piUsage && !active}>{formatTokenUsage(job.piUsage)}</span></p>
     <p className="task-stage">{job.error ?? job.logs.at(-1) ?? ""}</p>
     <div className="workspace-actions">
       {job.libraryId && <button data-book-id={job.libraryId} onClick={() => actions.openBook(job.libraryId!)}>阅读解读 ↗</button>}

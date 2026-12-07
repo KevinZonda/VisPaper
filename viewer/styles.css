@@ -74,6 +74,7 @@ body.dragging::after { content: "松开文件，打开讲解"; position: fixed; 
 .task-queued { color: #7f6031; background: #f4eddd; }
 .task-failed, .task-interrupted { color: #943c25; background: #f7e6df; }
 .workspace-meta, .workspace-concepts, .workspace-paper-title, .reading-location { font-size: 11px; color: var(--muted); line-height: 1.8; margin: 8px 0; }
+.task-token-usage { display: inline-block; margin-inline-start: .5em; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .workspace-paper-title { font-family: var(--serif); font-size: 13px; color: var(--ink); }
 .task-stage { font-size: 12px; margin: 12px 0; white-space: pre-wrap; }
 .workspace-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 15px; }
