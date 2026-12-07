@@ -1,6 +1,5 @@
 import { parseReport } from "./report.js";
-import { renderReportBody } from "./report-html.js";
-import { mountReader } from "./reader.js";
+import { mountReportView } from "./react/reader-root.js";
 import { mountBridge } from "./viewer-bridge.js";
 import type { Report } from "./schema.js";
 import type { LibraryEntry, ReadingPosition } from "./bridge-protocol.js";
@@ -61,7 +60,6 @@ async function openReport(read: () => Promise<string>, label: string, navigation
     try { value = JSON.parse(text); }
     catch { throw new Error("文件不是有效的 JSON。请选择 VisPaper 生成的讲解文件。"); }
     const report = parseReport(value, true);
-    const html = renderReportBody(report, true);
     const tracked = await bridge.trackReport(report, libraryId);
     if (current !== request) return false;
     if (navigation === "child" && currentText) {
@@ -74,11 +72,10 @@ async function openReport(read: () => Promise<string>, label: string, navigation
     currentText = text;
     currentReport = report; reading = tracked; restoring = true;
     dispose?.();
-    root.innerHTML = html;
     shell.showReport();
-    dispose = mountReader(root, report, { canGenerate: bridge.canGenerate, explain: bridge.explain, enrich: bridge.enrich,
+    dispose = mountReportView(root, report, { canGenerate: bridge.canGenerate, explain: bridge.explain, enrich: bridge.enrich,
       updated: value => { if (currentReport === value) currentText = JSON.stringify(value); },
-      openRelated: (text, label) => openReport(async () => text, label, "child") });
+      openRelated: (text, label) => openReport(async () => text, label, "child") }, { allowImport: true });
     const back = root.querySelector<HTMLButtonElement>("#return-parent")!;
     back.hidden = !parents.length;
     back.onclick = () => {

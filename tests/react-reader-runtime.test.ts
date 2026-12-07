@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { createChartRuntime, type ChartView } from "../src/react/chart-runtime.js";
 import { createDemo } from "../src/demo.js";
 import { renderReport } from "../src/render.js";
+import { build } from "esbuild";
 
 function chartFixture() {
   const views: { surface: HTMLElement; complete(): void; fail(error: unknown): void; finalized: number }[] = [];
@@ -65,4 +66,13 @@ test("offline reports isolate React content from their data and self-contained s
     assert.ok(preview.includes('id="offline-reader-root" data-draft="true"'));
     assert.ok(preview.includes("Draft preview"));
   } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
+test("the offline browser bundle contains no server renderer or Node built-ins", async () => {
+  const result = await build({ entryPoints: ["src/client.ts"], bundle: true, write: false, metafile: true,
+    platform: "browser", format: "iife", target: "es2022", jsx: "automatic", define: { "process.env.NODE_ENV": '"production"' } });
+  assert.equal(result.errors.length, 0);
+  for (const path of Object.keys(result.metafile!.inputs)) {
+    assert.ok(!/react-dom.*server|node:(?:fs|path|stream)/.test(path), path);
+  }
 });

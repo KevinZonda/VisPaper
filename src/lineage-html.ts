@@ -2,7 +2,7 @@ import type { Report } from "./schema.js";
 import type { LineageKind } from "./overview-schema.js";
 import { escapeHTML as e, renderInlineMath as m } from "./format.js";
 import { domainMembers, layoutLineage } from "./lineage-layout.js";
-import { methodStepId } from "./method-html.js";
+import { methodStepId } from "./method-ids.js";
 
 export const lineageLabels: Record<"zh" | "en", Record<LineageKind, string>> = {
   zh: { used_by: "采用", extended_by: "扩展", compared_with: "比较", unified_by: "统一", basis_for: "思想与理论基础" },
@@ -30,7 +30,7 @@ export function renderLineage(report: Report): string {
     const index = domains.findIndex(domain => domain.id === id);
     return `<span class="lineage-domain-tag domain-${index}">${e(domains[index]!.label)}</span>`;
   }).join("");
-  return `<div class="lineage" data-lineage><div class="lineage-heading"><h3>${zh ? "本文接在哪条研究线上？" : "Where does this work fit?"}</h3><p>${zh ? "领域圈可以重叠。选择概念或连线，查看关系与出处。" : "Research areas may overlap. Select a concept or connection to inspect its sources."}</p></div>
+  return `<div class="lineage" data-lineage><div class="lineage-heading"><h3>${zh ? "本文接在哪条研究线上？" : "Where does this work fit?"}</h3><p>${zh ? "领域圈可以重叠。选择概念或连线查看出处；窄屏可在图内左右滑动。" : "Areas may overlap. Select a concept or connection for sources; pan within the map on narrow screens."}</p></div>
     <div class="lineage-controls"><button data-lineage-depth="1" aria-pressed="true">${zh ? "直接关联 · 1 跳" : "Direct · 1 hop"}</button><button data-lineage-depth="2" aria-pressed="false"${further ? "" : " disabled"}>${zh ? "展开研究背景" : "Expand background"} · ${further}</button></div>
     ${domains.length ? `<div class="lineage-domains" aria-label="${zh ? "研究领域" : "Research areas"}">${domains.map((domain, index) => `<button class="domain-${index}" data-lineage-domain="${e(domain.id)}" aria-pressed="false" aria-controls="lineage-detail"><i></i>${e(domain.label)}${domain.parentId ? `<small> ⊂ ${e(domains.find(parent => parent.id === domain.parentId)!.label)}</small>` : ""}</button>`).join("")}</div>` : ""}
     <p class="lineage-distance-note">${zh ? "一跳直接连接本文；两跳沿前作再追溯一步。Related Work 中的工作也可能是一跳。" : "One hop connects directly to this work; two hops trace one further relationship. Related Work does not determine distance."}</p>
@@ -41,7 +41,7 @@ export function renderLineage(report: Report): string {
       const index = layout.relations.indexOf(edge), visible = index >= 0;
       const from = overview.nodes.find(node => node.id === edge.from)!, to = overview.nodes.find(node => node.id === edge.to)!;
       const distant = Math.max(layout.distances.get(edge.from) ?? 0, layout.distances.get(edge.to) ?? 0) > 1;
-      return `<path class="lineage-edge${distant ? " lineage-background-edge" : ""}" data-lineage-edge="${e(edge.id)}" d="${layout.edges[index]?.path ?? ""}" marker-end="url(#lineage-arrow)" role="button" tabindex="0" aria-pressed="false" aria-label="${e(`${from.term} → ${to.term}: ${edge.label}`)}" aria-controls="lineage-detail"${visible ? "" : " hidden"}/><text class="lineage-edge-label" data-lineage-label="${e(edge.id)}"${visible ? "" : " hidden"}>${e(labels[edge.kind])}</text>`;
+      return `<path class="lineage-edge${distant ? " lineage-background-edge" : ""}" data-lineage-edge="${e(edge.id)}" d="${layout.edges[index]?.path ?? ""}" marker-end="url(#lineage-arrow)" role="button" tabindex="0" aria-pressed="false" aria-label="${e(`${from.term} → ${to.term}: ${edge.label}`)}" aria-controls="lineage-detail"${visible ? "" : " hidden"}/><text class="lineage-edge-label" data-lineage-label="${e(edge.id)}"${visible ? "" : " hidden"}>${e(edge.kind === "basis_for" ? zh ? "基础" : "Basis" : labels[edge.kind])}</text>`;
     }).join("")}</g></svg>
     ${overview.nodes.map(node => {
       const position = layout.nodes.find(item => item.node.id === node.id), distance = layout.distances.get(node.id) ?? 0;

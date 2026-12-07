@@ -26,7 +26,7 @@ export function parseReport(value: unknown, portable = false, allowDraft = false
   const domIds = [
     "top", "verification", "evidence-dialog", "evidence-title", "evidence-meta",
     "evidence-quote", "evidence-image", "evidence-page-text", "close-evidence",
-    "download-report", "report-data", "reader-root", "viewer-home", "report-file",
+    "download-report", "report-data", "app-root", "offline-reader-root", "reader-root", "viewer-home", "report-file",
     "import-error", "import-status", "drop-zone", "load-demo",
     "import-title", "guide-title",
     "concept-dialog", "concept-title", "close-concept", "concepts-title", "return-parent",

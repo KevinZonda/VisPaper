@@ -51,6 +51,8 @@ export function mountOverview(container: HTMLElement, report: Report): () => voi
     for (const button of root.querySelectorAll<HTMLElement>("[data-lineage-depth]")) button.setAttribute("aria-pressed", String((button.dataset.lineageDepth === "2") === expanded));
     if (!expanded && (selection.kind === "node" && !positions.visible.has(selection.id) || selection.kind === "edge" && !positions.relations.some(edge => edge.id === selection.id))) selection = { kind: "node", id: focus };
     updateSelection();
+    const anchor = positions.nodes.find(node => node.node.id === (selection.kind === "node" ? selection.id : focus));
+    if (anchor) scroll.scrollLeft = Math.max(0, anchor.x + positions.shiftX + positions.nodeWidth / 2 - scroll.clientWidth / 2);
   };
   const activate = (event: Event): void => {
     const target = (event.target instanceof Element ? event.target : null)?.closest<HTMLElement | SVGElement>("[data-lineage-node],[data-lineage-edge],[data-lineage-domain],[data-lineage-depth]");

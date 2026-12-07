@@ -45,6 +45,8 @@ overview.edges.push(
   { id: "value-xrl", from: "value-functions", to: "xrl", kind: "basis_for", label: "无模型关键步识别的一类依据", explanation: "Related Work区分模型式与无模型方法，并说明后一类依赖价值函数识别关键步骤。这一边描述方法思想，不推断文献之间未写明的继承关系。", evidenceIds: ["e39"], context: "related_work" },
 );
 const method = report.narrative.sections.find(section => section.kind === "method");
+report.narrative.title = "GPO：逐步看懂关键步采样与训练";
+report.narrative.dek = "沿一条日期推理轨迹，理解怎样选关键步、重新续写，再分别接入PPO在线更新或DPO离线偏好训练。导读展示相关领域、直接关联与两跳研究背景。";
 method.title = "跟着一条推理，看 GPO 怎样选点、续写与训练";
 method.question = "从一条完整推理到一次模型更新，每一步到底产生了什么？";
 method.takeaway = "GPO改变的是从哪里重新采样、用哪些轨迹学习；新数据之后仍可交给PPO或DPO等优化器。";

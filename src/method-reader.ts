@@ -1,6 +1,6 @@
 export function mountMethod(container: HTMLElement, language: "zh" | "en"): () => void {
   const root = container.querySelector<HTMLElement>("[data-method-walkthrough]");
-  if (!root) return () => {};
+  if (!root || root.hasAttribute("data-react-method")) return () => {};
   const controller = new AbortController(), panels = [...root.querySelectorAll<HTMLElement>("[data-method-index]")];
   const zh = language === "zh";
   let selected = 0, all = false;

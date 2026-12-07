@@ -9,6 +9,7 @@ import { mountConcepts, type ConceptActions } from "./concept-reader.js";
 import { mountOverview } from "./overview-reader.js";
 import { mountMethod } from "./method-reader.js";
 import { createChartRuntime } from "./react/chart-runtime.js";
+import { mountEvidence } from "./evidence-reader.js";
 
 export function mountReader(container: HTMLElement, report: Report, actions: ConceptActions = {}): () => void {
   const controller = new AbortController();
@@ -19,48 +20,7 @@ export function mountReader(container: HTMLElement, report: Report, actions: Con
   if (!container.querySelector("[data-method-walkthrough][data-react-method]"))
     cleanups.push(mountMethod(container, report.reader.language));
   let disposed = false;
-  const dialog = container.querySelector<HTMLDialogElement>("#evidence-dialog")!;
-  function openEvidence(pageNumber: number, evidenceId?: string): void {
-    const page = report.source.pages.find((p) => p.number === pageNumber);
-    const evidence = report.analysis.evidence.find((e) => e.id === evidenceId);
-    container.querySelector("#evidence-meta")!.textContent =
-      `${evidenceId ? `${evidenceId} · ` : ""}${report.reader.language === "zh" ? "原文第" : "Source page"} ${pageNumber} ${report.reader.language === "zh" ? "页" : ""}`;
-    const quote = container.querySelector<HTMLElement>("#evidence-quote")!;
-    quote.textContent = evidence?.quote ?? "";
-    quote.hidden = !evidence;
-    const image = container.querySelector<HTMLImageElement>("#evidence-image")!;
-    image.hidden = !page?.image;
-    if (page?.image) image.src = page.image;
-    else image.removeAttribute("src");
-    container.querySelector("#evidence-page-text")!.textContent = page?.text ?? "";
-    if (!dialog.open) dialog.showModal();
-  }
-  container.addEventListener("click", (event) => {
-    const target = (event.target instanceof Element ? event.target : null)?.closest<HTMLElement>(
-      "[data-evidence],[data-page]",
-    );
-    if (target?.dataset.evidence) {
-      const evidence = report.analysis.evidence.find(
-        (e) => e.id === target.dataset.evidence,
-      );
-      if (evidence) openEvidence(evidence.page, evidence.id);
-    } else if (target?.dataset.page) openEvidence(Number(target.dataset.page));
-  }, { signal });
-  container
-    .querySelector("#close-evidence")!
-    .addEventListener("click", () => dialog.close(), { signal });
-  dialog.addEventListener("click", (event) => {
-    if (event.target === dialog) {
-      const box = dialog.getBoundingClientRect();
-      if (
-        event.clientX < box.left ||
-        event.clientX > box.right ||
-        event.clientY < box.top ||
-        event.clientY > box.bottom
-      )
-        dialog.close();
-    }
-  }, { signal });
+  cleanups.push(mountEvidence(container, report));
   container.querySelector("#download-report")!.addEventListener("click", () => {
     const url = URL.createObjectURL(
       new Blob([JSON.stringify(report, null, 2)], { type: "application/json" }),
@@ -226,6 +186,5 @@ export function mountReader(container: HTMLElement, report: Report, actions: Con
     controller.abort();
     observer.disconnect();
     for (const cleanup of cleanups) cleanup();
-    if (dialog.open) dialog.close();
   };
 }

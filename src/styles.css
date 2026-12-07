@@ -1189,7 +1189,7 @@ dialog pre {
 .method-terms dd { margin: 3px 0 0; line-height: 1.9; }
 .method-step-nav { display: flex; gap: 8px; overflow-x: auto; padding: 8px 0 16px; }
 .method-step-nav button { flex: 0 0 135px; padding: 12px; text-align: left; border: 1px solid var(--line); background: var(--white); border-radius: 7px; font-size: 12px; line-height: 1.6; }
-.method-step-nav span { display: block; color: var(--muted); font-size: 10px; margin-bottom: 3px; }
+.method-step-nav button > span:first-child { display: block; color: var(--muted); font-size: 10px; margin-bottom: 3px; }
 .method-step-nav [aria-pressed=true] { border-color: var(--accent); background: var(--wash); }
 .method-step { border: 1px solid var(--line); border-radius: 10px; padding: 24px; margin: 0 0 18px; scroll-margin-top: 20px; background: var(--white); }
 .method-step h3 { margin: 6px 0 22px; font-size: 22px; font-weight: 550; line-height: 1.5; }

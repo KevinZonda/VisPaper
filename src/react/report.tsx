@@ -3,9 +3,10 @@ import type { Report } from "../schema.js";
 import { sectionBlocks, sectionClaimIds, visualEntries } from "../content.js";
 import { dictionary, type Labels } from "../report-labels.js";
 import { hasOverview, renderOverview } from "../overview-html.js";
-import { renderMethodWalkthrough } from "../method-html.js";
+import { MethodWalkthroughView } from "./method.js";
 import { InlineMath, EvidenceButtons } from "./inline.js";
 import { VisualFigure } from "./visual.js";
+import { EvidenceDialogHost, EvidenceDialogMarkup } from "./evidence.js";
 import { Prerequisites, ConceptList, ConceptDialogMarkup, ConceptDialogHost } from "./concepts.js";
 
 export interface ReportViewProps {
@@ -77,7 +78,7 @@ function ReportSection({ section, index, report, labels, visuals }: { section: S
   return <section className="paper-section" id={section.id}>
     <div className="section-kicker"><span>{String(index + 1).padStart(2, "0")}</span>{labels[section.kind]}{interpretation && <small>{labels.interpretation}</small>}</div>
     <InlineMath as="h2" text={section.title} /><InlineMath as="p" className="question" text={section.question} />
-    {guide ? <><RendererSlot name="method-walkthrough" html={renderMethodWalkthrough(guide, report)} /><details className="method-technical"><summary>{report.reader.language === "zh" ? "展开公式、算法细节与理论依据" : "Equations, algorithm details & theory"}</summary>{blocks}</details></> : blocks}
+    {guide ? <><MethodWalkthroughView guide={guide} report={report} /><details className="method-technical"><summary>{report.reader.language === "zh" ? "展开公式、算法细节与理论依据" : "Equations, algorithm details & theory"}</summary>{blocks}</details></> : blocks}
     <div className="takeaway"><span>↳ {labels.takeaway}</span><InlineMath as="p" text={section.takeaway} /></div>
     <details className="section-sources"><summary>{labels.evidence} · {evidenceIds.length}</summary><div className="citations"><EvidenceButtons ids={evidenceIds} report={report} labels={labels} /></div></details>
   </section>;
@@ -100,13 +101,6 @@ function Verification({ report, labels }: { report: Report; labels: Labels }) {
   </section>;
 }
 
-function EvidenceDialog({ labels }: { labels: Labels }) {
-  return <dialog id="evidence-dialog" aria-labelledby="evidence-title"><div className="dialog-head"><h2 id="evidence-title">{labels.evidence}</h2><button id="close-evidence" aria-label={labels.close}>×</button></div>
-    <p id="evidence-meta" className="eyebrow" /><blockquote id="evidence-quote" /><img id="evidence-image" alt={labels.original} hidden />
-    <details><summary>{labels.text}</summary><pre id="evidence-page-text" /></details>
-  </dialog>;
-}
-
 /** Shared report composition for the Viewer and the standalone HTML exporter. */
 export function ReportView({ report, allowImport = false, conceptHostOnly = false }: ReportViewProps) {
   const labels = dictionary[report.reader.language], visuals = visualEntries(report.narrative);
@@ -119,6 +113,6 @@ export function ReportView({ report, allowImport = false, conceptHostOnly = fals
         <Verification report={report} labels={labels} />
       </article></div>
     </main><footer><a className="brand" href="#top">VisPaper</a><p>{report.reader.language === "zh" ? "理解一个问题，沿着证据继续追问。" : "Understand the question. Follow the evidence."}</p><a href="#top">↑ TOP</a></footer>
-    <EvidenceDialog labels={labels} />{conceptHostOnly ? <ConceptDialogHost report={report} /> : <ConceptDialogMarkup report={report} />}
+    {conceptHostOnly ? <EvidenceDialogHost language={report.reader.language} /> : <EvidenceDialogMarkup language={report.reader.language} />}{conceptHostOnly ? <ConceptDialogHost report={report} /> : <ConceptDialogMarkup report={report} />}
   </>;
 }

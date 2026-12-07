@@ -161,12 +161,13 @@ export function mountBridge(openReport: OpenReport) {
         if (connection !== selected) return;
         trackedBooks.set(report, { connection: selected, id: entry.id });
         void workspace.refresh(); return opened;
-      } catch (error) { view.patch({ message: `解读可继续阅读；书架记录暂未保存：${String(error)}` }); }
+      } catch (error) { if (connection === selected) view.patch({ message: `解读可继续阅读；书架记录暂未保存：${String(error)}` }); }
     },
     async saveReading(id: string, position: ReadingPosition, completed?: boolean, keepalive = false): Promise<LibraryEntry | undefined> {
       if (!connection || !view.getSnapshot().connected) return;
-      const entry = await (await api(`library/${id}/reading`, { method: "POST", keepalive, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ position, ...(completed !== undefined ? { completed } : {}) }) })).json() as LibraryEntry;
-      return entry;
+      const selected = connection;
+      const entry = await (await api(`library/${id}/reading`, { method: "POST", keepalive, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ position, ...(completed !== undefined ? { completed } : {}) }) }, selected)).json() as LibraryEntry;
+      if (connection === selected && view.getSnapshot().connected) return entry;
     },
     async enrich(report: Report, index: number, progress: (text: string) => void, signal: AbortSignal, onUsage?: (usage: PiUsageSummary) => void): Promise<string> {
       if (!connection || !generate) throw new Error("请先连接本机 Agent。");
