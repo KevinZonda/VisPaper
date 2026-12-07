@@ -92,6 +92,22 @@ export async function createComponentsDemo(output: string, format: OutputFormat 
     ],
   });
   const report = parseReport({ ...base, version: 2, source, analysis, narrative }) as ReportV2;
+  report.background = { sources: [], concepts: [{
+    id: "passage-retrieval", term: "片段检索", aliases: ["独立片段"],
+    summary: "把文档切成片段，按问题相关性排序后取出需要的片段。",
+    explanation: "本教学材料中的基线把各片段独立排序，返回排名最高的三个片段及其标识，不附带相邻片段。",
+    relation: "窗口方法沿用这一步的排序与三个种子，因此需要先理解它如何决定检索入口。",
+    evidenceIds: ["e3", "e4"], support: [{ sourceId: "paper", page: 2,
+      quote: "The baseline divides each document into independent passages, scores each passage against the\nquestion, and returns the three highest-ranked passages." }],
+  }, {
+    id: "windowed-retrieval", term: "窗口检索", aliases: ["窗口方法"],
+    summary: "在检索出的种子片段周围补入同一文档的邻居，保留邻近的限定条件。",
+    explanation: "本教学材料固定补入种子前后各一个片段，再合并重叠窗口，并保留所有片段标识；它没有训练新的模型权重。",
+    relation: "这是本文的核心处理步骤，也解释了为何成功问题数和上下文长度需要一起比较。",
+    evidenceIds: ["e4", "e7", "e8"], support: [{ sourceId: "paper", page: 2,
+      quote: "It\nretrieves the same three seed passages, attaches one neighboring passage on each side of each\nseed within the same document, and merges overlapping windows." }],
+  }] };
+  parseReport(report);
   for (const [name, value] of Object.entries({ source, analysis, narrative, report }))
     await saveJSON(join(output, `${name}.json`), value);
   await renderReport(report, output, format);

@@ -1,6 +1,8 @@
 import { parseConnection, type BridgeConnection, type BridgeJob, type BridgeSession } from "./bridge-protocol.js";
+import type { Report } from "./schema.js";
+import type { Concept } from "./background-schema.js";
 
-export function mountBridge(openReport: (read: () => Promise<string>, label: string) => Promise<boolean>): void {
+export function mountBridge(openReport: (read: () => Promise<string>, label: string) => Promise<boolean>) {
   const panel = document.querySelector<HTMLDetailsElement>("#bridge-panel")!;
   const summary = panel.querySelector("summary")!;
   const message = document.querySelector<HTMLElement>("#bridge-status")!;
@@ -13,16 +15,17 @@ export function mountBridge(openReport: (read: () => Promise<string>, label: str
   const route = document.querySelector<HTMLElement>("#bridge-route")!;
   const file = document.querySelector<HTMLInputElement>("#paper-file")!;
   let connection: BridgeConnection | undefined;
+  let generate = false;
   let job: string | undefined;
   let epoch = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
-  async function api(path: string, init: RequestInit = {}): Promise<Response> {
-    if (!connection) throw new Error("请先连接本机 CLI。");
+  async function api(path: string, init: RequestInit = {}, selected = connection): Promise<Response> {
+    if (!selected) throw new Error("请先连接本机 CLI。");
     let response: Response;
     try {
-      response = await fetch(`${connection.endpoint}/v1/${path}`, { ...init,
-        headers: { ...init.headers, Authorization: `Bearer ${connection.token}` },
+      response = await fetch(`${selected.endpoint}/v1/${path}`, { ...init,
+        headers: { ...init.headers, Authorization: `Bearer ${selected.token}` },
         credentials: "omit", cache: "no-store", referrerPolicy: "no-referrer",
         signal: AbortSignal.timeout(init.method === "POST" ? 120000 : 15000) });
     } catch {
@@ -71,12 +74,14 @@ export function mountBridge(openReport: (read: () => Promise<string>, label: str
   async function connect(next: BridgeConnection): Promise<void> {
     epoch++; clearTimeout(timer); job = undefined;
     connection = next;
+    generate = false;
     const current = epoch;
     panel.open = true; message.textContent = "正在连接本机 CLI…";
     try {
       const session = await (await api("session")).json() as BridgeSession;
       if (current !== epoch) return;
       if (session.protocol !== 1) throw new Error("桥接版本不兼容，请更新 VisPaper CLI。");
+      generate = session.generate;
       connectForm.hidden = true;
       form.hidden = !session.generate;
       route.textContent = `摘录 ${session.pipeline.excerpts} · 分析 ${session.pipeline.analysis} · 讲解 ${session.pipeline.narrative} · 审查 ${session.pipeline.review ?? "关闭"}`;
@@ -149,4 +154,44 @@ export function mountBridge(openReport: (read: () => Promise<string>, label: str
   }
   window.addEventListener("hashchange", connectFromHash);
   connectFromHash();
+  return {
+    canGenerate: () => !!connection && generate,
+    async explain(report: Report, concept: Concept, progress: (text: string) => void, signal: AbortSignal): Promise<string> {
+      if (!connection || !generate) throw new Error("请先运行 vispaper bridge 并连接本机 CLI。");
+      if (job) throw new Error("已有任务运行中，请完成或取消后重试。");
+      const source = report.version === 2 ? report.background?.sources.find(source => source.id === concept.paperSourceId) : undefined;
+      if (!source) throw new Error("尚未取得可核对的原论文。");
+      const selected = connection, current = epoch;
+      let id: string | undefined;
+      const cancelTask = (): void => { if (id) void api(`jobs/${id}`, { method: "DELETE" }, selected).catch(() => {}); };
+      signal.addEventListener("abort", cancelTask, { once: true });
+      busy(true);
+      try {
+        signal.throwIfAborted();
+        const created = await (await api("jobs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
+          url: source.url, ...report.reader,
+          readingContext: { parentTitle: report.narrative.title, parentSha256: report.source.sha256, conceptId: concept.id, conceptTerm: concept.term },
+        }) }, selected)).json() as BridgeJob;
+        id = created.id; job = id;
+        if (signal.aborted || current !== epoch) { cancelTask(); throw new Error("任务连接已取消或更换。"); }
+        let result = created;
+        while (result.status === "running") {
+          signal.throwIfAborted();
+          if (current !== epoch) { cancelTask(); throw new Error("本机连接已更换。"); }
+          progress(result.logs.at(-1) ?? "正在生成原论文解读…");
+          logs.textContent = result.logs.join("\n");
+          await new Promise(resolve => setTimeout(resolve, 1200));
+          signal.throwIfAborted();
+          result = await (await api(`jobs/${id}`, {}, selected)).json() as BridgeJob;
+        }
+        if (result.status !== "complete") throw new Error(result.status === "cancelled" ? "任务已取消。" : result.error ?? "原论文解读失败。");
+        const text = await (await api(`reports/${id}`, {}, selected)).text();
+        signal.throwIfAborted();
+        return text;
+      } finally {
+        signal.removeEventListener("abort", cancelTask);
+        if (job === id || !id) { job = undefined; busy(false); }
+      }
+    },
+  };
 }

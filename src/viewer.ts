@@ -12,8 +12,10 @@ const demo = document.querySelector<HTMLButtonElement>("#load-demo")!;
 const maxBytes = 100 * 1024 * 1024;
 let dispose: (() => void) | undefined;
 let request = 0;
+let currentText: string | undefined;
+const parents: { text: string; label: string; scroll: number; hash: string }[] = [];
 
-async function openReport(read: () => Promise<string>, label: string): Promise<boolean> {
+async function openReport(read: () => Promise<string>, label: string, navigation: "new" | "child" | "back" = "new"): Promise<boolean> {
   const current = ++request;
   errorBox.hidden = true;
   status.textContent = `正在打开 ${label}…`;
@@ -26,11 +28,30 @@ async function openReport(read: () => Promise<string>, label: string): Promise<b
     catch { throw new Error("文件不是有效的 JSON。请选择 VisPaper 生成的讲解文件。"); }
     const report = parseReport(value, true);
     const html = renderReportBody(report, true);
+    if (navigation === "child" && currentText) {
+      parents.push({ text: currentText, label: document.title, scroll: scrollY, hash: location.hash });
+      if (parents.length > 3) parents.shift();
+    } else if (navigation === "new") parents.length = 0;
+    currentText = text;
     dispose?.();
     root.innerHTML = html;
     root.hidden = false;
     home.hidden = true;
-    dispose = mountReader(root, report);
+    dispose = mountReader(root, report, { canGenerate: bridge.canGenerate, explain: bridge.explain,
+      openRelated: (text, label) => openReport(async () => text, label, "child") });
+    const back = root.querySelector<HTMLButtonElement>("#return-parent")!;
+    back.hidden = !parents.length;
+    back.onclick = () => {
+      const parent = parents.at(-1);
+      if (!parent) return;
+      void openReport(async () => parent.text, parent.label, "back").then(opened => {
+        if (!opened) return;
+        parents.pop();
+        root.querySelector<HTMLElement>("#return-parent")!.hidden = !parents.length;
+        history.replaceState(null, "", location.pathname + location.search + parent.hash);
+        requestAnimationFrame(() => window.scrollTo({ top: parent.scroll, behavior: "instant" }));
+      });
+    };
     document.documentElement.lang = report.reader.language === "zh" ? "zh-CN" : "en";
     document.title = `${report.narrative.title} · VisPaper`;
     // A previous paper's anchor must not select an unrelated section in this one.
@@ -99,4 +120,4 @@ document.addEventListener("drop", (event) => {
   else void openReport(async () => { throw new Error("请一次导入一份 JSON 讲解。"); }, "文件");
 });
 
-mountBridge(openReport);
+const bridge = mountBridge(openReport);

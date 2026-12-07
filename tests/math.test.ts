@@ -52,7 +52,8 @@ test("the equation variable column typesets every symbol without mutating stored
   try {
     const report = await createDemo(root, "json");
     const symbols = ["x", "y_i", "y_{0:i-1}", String.raw`Q_\pi`, String.raw`A_\pi`];
-    report.narrative.sections[0]!.visual = { kind: "equation", label: "按步优势的定义", note: "符号排版测试",
+    report.narrative.sections[0]!.visual = { kind: "equation", label: "按步优势的定义",
+      note: String.raw`教学性说明：RL 中 $A(s_t,a_t)=Q(s_t,a_t)-V(s_t)$，此处保留原文的确定性转移、零中间奖励条件。`,
       latex: String.raw`A_\pi=Q_\pi-V_\pi`, evidenceIds: ["e1"],
       variables: symbols.map(symbol => ({ symbol, meaning: "对应符号的说明" })) };
     const before = structuredClone(report);
@@ -61,6 +62,10 @@ test("the equation variable column typesets every symbol without mutating stored
     assert.equal((column.match(/<dt><span class="katex">/g) ?? []).length, 5);
     assert.equal((column.match(/<msub>/g) ?? []).length, 4);
     assert.equal((column.match(/<mi>π<\/mi>/g) ?? []).length, 2);
+    const note = html.match(/<p class="visual-note">([^]*?)<\/p>/)![1]!;
+    assert.match(note, /教学性说明：RL 中 <span class="katex">/);
+    assert.equal((note.match(/<msub>/g) ?? []).length, 5);
+    assert.ok(note.includes("确定性转移、零中间奖励"));
     assert.deepEqual(report, before);
   } finally { await rm(root, { recursive: true, force: true }); }
 });
