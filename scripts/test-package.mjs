@@ -10,7 +10,7 @@ import {
   rm,
   realpath,
 } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { tmpdir, homedir } from "node:os";
 import { join, resolve } from "node:path";
 
 const root = resolve(".");
@@ -18,11 +18,18 @@ const temp = await mkdtemp(join(tmpdir(), "vispaper installed test "));
 const work = join(temp, "working directory"),
   prefix = join(temp, "installation");
 await mkdir(work, { recursive: true });
+const childEnvironment = { ...process.env, XDG_CONFIG_HOME: join(temp, 'isolated-config') };
+// Keep only the host Python selection; do not inherit real model routes.
+try {
+  const host = JSON.parse(await readFile(join(process.env.XDG_CONFIG_HOME ?? join(homedir(), '.config'), 'vispaper/config.json'), 'utf8'));
+  if (!childEnvironment.VISPAPER_PYTHON && typeof host.python === 'string') childEnvironment.VISPAPER_PYTHON = host.python;
+} catch (error) { if (error.code !== 'ENOENT') throw error; }
 function run(command, args, cwd = work) {
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, {
       cwd,
       shell: false,
+      env: childEnvironment,
       stdio: ["ignore", "pipe", "pipe"],
     });
     let stdout = "",
@@ -132,6 +139,7 @@ try {
   assert.ok((await readFile(moved.html, "utf8")).includes("新知识写进去了"));
   const preview = spawn(cli, ["serve", demo.output, "--port", "0", "--json"], {
     cwd: work,
+    env: childEnvironment,
     stdio: ["ignore", "pipe", "pipe"],
   });
   const closed = new Promise((resolve) => preview.once("close", resolve));
