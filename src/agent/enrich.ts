@@ -1,3 +1,4 @@
+import type { RunEvent } from "../core/run-events.js";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
@@ -18,7 +19,7 @@ export interface EnrichOptions {
   report: Report; index: number; output: string; planner: AIProvider; writer: AIProvider; reviewer: AIProvider;
   agent?: Partial<AgentLimits>; signal?: AbortSignal; log?: (message: string) => void;
   referenceLoader?: typeof loadBackgroundSource;
-  onUsage?: (usage: PiUsageSummary) => void;
+  onUsage?: (usage: PiUsageSummary) => void; onEvent?: (event: RunEvent) => void | Promise<void>;
 }
 
 /** A bounded, separately reviewed background task; it never rewrites the paper. */
@@ -28,7 +29,7 @@ export async function enrichPrerequisite(options: EnrichOptions): Promise<Backgr
   if (!Number.isInteger(index) || !selected) throw new Error("Unknown prerequisite");
   await mkdir(output, { recursive: true });
   const log = options.log ?? (() => {}), run = new AgentRun(output, options.agent, options.signal,
-    options.onUsage ?? (usage => log(formatPiUsage(usage))));
+    options.onUsage ?? (usage => log(formatPiUsage(usage))), options.onEvent);
   await run.init();
   const common = { output, language: reader.language, signal: run.signal, run, log };
   try {

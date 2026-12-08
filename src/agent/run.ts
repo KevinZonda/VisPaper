@@ -1,6 +1,8 @@
 import { appendFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
+import { runEventSchema, type RunEvent } from "../core/run-events.js";
+import { redact } from "../runtime/process.js";
 import { PiUsageMeter, type PiTokenUsage, type PiUsageSummary } from "../core/usage.js";
 
 export interface AgentLimits {
@@ -28,7 +30,8 @@ export class AgentRun {
   private sequence = 0;
   private piUsage = new PiUsageMeter();
   constructor(private output: string, limits: Partial<AgentLimits> = {}, signal?: AbortSignal,
-    private onUsage?: (usage: PiUsageSummary) => void) {
+    private onUsage?: (usage: PiUsageSummary) => void,
+    private onEvent?: (event: RunEvent) => void | Promise<void>) {
     this.limits = { ...defaultAgentLimits, ...limits };
     for (const key of ["maxSteps", "maxTokens", "maxDurationMs", "maxRevisions"] as const) {
       if (!Number.isSafeInteger(this.limits[key]) || this.limits[key] < (key === "maxRevisions" ? 0 : 1))
@@ -68,8 +71,14 @@ export class AgentRun {
     ...(this.piUsage.snapshot().requests ? { piUsage: this.piUsage.snapshot() } : {}),
     elapsedMs: Date.now() - this.started, limits: this.limits }; }
   event(event: RuntimeEvent): Promise<void> {
-    const line = JSON.stringify({ ...event, runId: this.id, sequence: ++this.sequence, at: new Date().toISOString() }) + "\n";
-    this.pending = this.pending.then(() => appendFile(join(this.output, "agent-events.jsonl"), line));
+    const value = { ...event, runId: this.id, sequence: ++this.sequence, at: new Date().toISOString() };
+    const message = typeof event.error === "string" ? event.error : typeof event.message === "string" ? event.message : undefined;
+    const publicEvent = runEventSchema.parse({ ...value, ...(typeof event.error === "boolean" ? { failed: event.error } : {}), errors: typeof event.errors === "number" ? event.errors : undefined,
+      ...(message ? { message: redact(message).split(this.output).join("[output]").slice(0, 4000) } : {}) });
+    this.pending = this.pending.then(async () => {
+      await appendFile(join(this.output, "agent-events.jsonl"), JSON.stringify(value) + "\n");
+      await this.onEvent?.(publicEvent);
+    });
     return this.pending;
   }
 }

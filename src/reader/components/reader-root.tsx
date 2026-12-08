@@ -15,7 +15,7 @@ export function mountReportView(container: HTMLElement, report: Report, actions:
     // Replacing pre-rendered markup keeps this synchronous for navigation and
     // reading-position restoration. The pre-rendered content remains readable
     // while the self-contained browser bundle loads.
-    flushSync(() => root.render(<ReportView report={report} allowImport={options.allowImport} conceptHostOnly />));
+    flushSync(() => root.render(<ReportView report={report} actions={actions} allowImport={options.allowImport} conceptHostOnly />));
     cleanup = mountReader(container, report, actions);
   } catch (error) {
     flushSync(() => root.unmount());

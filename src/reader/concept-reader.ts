@@ -1,3 +1,4 @@
+import type { AssistanceSelection, AssistanceResult } from "../core/reading-assistance.js";
 import type { Report } from "../core/schema.js";
 import type { Concept } from "../core/background-schema.js";
 import { mergePrerequisite, prerequisiteConcept } from "../core/prerequisites.js";
@@ -12,6 +13,8 @@ import { ConceptDrawer, notifyConceptChange, type ConceptDrawerSnapshot, type Co
 
 export interface ConceptActions {
   canGenerate?: () => boolean;
+  canAssist?: () => boolean;
+  assist?: (report: Report, selection: Omit<AssistanceSelection, "libraryId">, progress: (text: string) => void, signal: AbortSignal, onUsage?: (usage: PiUsageSummary) => void) => Promise<AssistanceResult>;
   explain?: (report: Report, concept: Concept, progress: (text: string) => void, signal: AbortSignal, onUsage?: (usage: PiUsageSummary) => void) => Promise<string>;
   openRelated?: (text: string, label: string) => Promise<boolean>;
   enrich?: (report: Report, index: number, progress: (text: string) => void, signal: AbortSignal, onUsage?: (usage: PiUsageSummary) => void) => Promise<string>;

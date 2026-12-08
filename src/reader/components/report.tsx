@@ -1,3 +1,6 @@
+import { LayoutCheck } from "./layout-check.js";
+import { ReadingTools } from "./reading-tools.js";
+import type { ConceptActions } from "../concept-reader.js";
 import type { ReactNode } from "react";
 import type { Report } from "../../core/schema.js";
 import { sectionBlocks, sectionClaimIds, visualEntries } from "../../core/content.js";
@@ -11,6 +14,7 @@ import { Prerequisites, ConceptList, ConceptDialogMarkup, ConceptDialogHost } fr
 
 export interface ReportViewProps {
   report: Report;
+  actions?: ConceptActions;
   allowImport?: boolean;
   /** The interactive drawer owns its children in a separate React root. */
   conceptHostOnly?: boolean;
@@ -59,6 +63,10 @@ function ReadingSidebar({ report, labels }: { report: Report; labels: Labels }) 
 function Orientation({ report, labels }: { report: Report; labels: Labels }) {
   return <section className="orientation"><p className="eyebrow">START HERE</p><h2>{labels.summary}</h2>
     <ul className="takeaways">{report.narrative.takeaways.map((item, index) => <li key={index}><InlineMath text={item} /></li>)}</ul>
+    {report.version === 2 && report.teachingPlan && <details className="teaching-plan"><summary>{report.reader.language === "zh" ? "这篇讲解会回答哪些问题？" : "Questions this explanation answers"}</summary>
+      <ol>{report.teachingPlan.sections.map(section => <li key={section.kind}><InlineMath text={section.question} /></li>)}</ol>
+      <p>{report.teachingPlan.examplePolicy}</p>
+    </details>}
     <Prerequisites report={report} />
     {!report.analysis.overview?.nodes.length && <ConceptList report={report} />}
   </section>;
@@ -67,7 +75,7 @@ function Orientation({ report, labels }: { report: Report; labels: Labels }) {
 type Section = Report["narrative"]["sections"][number];
 type VisualEntries = ReturnType<typeof visualEntries>;
 
-function ReportSection({ section, index, report, labels, visuals }: { section: Section; index: number; report: Report; labels: Labels; visuals: VisualEntries }) {
+function ReportSection({ section, index, report, labels, visuals, actions }: { actions?: ConceptActions; section: Section; index: number; report: Report; labels: Labels; visuals: VisualEntries }) {
   const claims = sectionClaimIds(section);
   const evidenceIds = [...new Set(claims.flatMap(id => report.analysis.claims.find(claim => claim.id === id)?.evidenceIds ?? []))];
   const interpretation = claims.some(id => report.analysis.claims.find(claim => claim.id === id)?.status === "interpretation");
@@ -80,6 +88,7 @@ function ReportSection({ section, index, report, labels, visuals }: { section: S
     <InlineMath as="h2" text={section.title} /><InlineMath as="p" className="question" text={section.question} />
     {guide ? <><MethodWalkthroughView guide={guide} report={report} /><details className="method-technical"><summary>{report.reader.language === "zh" ? "展开公式、算法细节与理论依据" : "Equations, algorithm details & theory"}</summary>{blocks}</details></> : blocks}
     <div className="takeaway"><span>↳ {labels.takeaway}</span><InlineMath as="p" text={section.takeaway} /></div>
+    <ReadingTools report={report} sectionId={section.id} actions={actions} />
     <details className="section-sources"><summary>{labels.evidence} · {evidenceIds.length}</summary><div className="citations"><EvidenceButtons ids={evidenceIds} report={report} labels={labels} /></div></details>
   </section>;
 }
@@ -97,19 +106,20 @@ function Verification({ report, labels }: { report: Report; labels: Labels }) {
   return <section id="verification" className="verification"><p className="eyebrow">TRACE IT BACK</p><h2>{labels.checks}</h2>
     <SourceAttribution report={report} /><ul className="checks">{report.verification.checks.map((check, index) => <li key={index}><span>✓</span>{check}</li>)}</ul>
     <details><summary>{labels.caveat}</summary><ul>{report.verification.warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul></details>
+    <LayoutCheck language={report.reader.language} />
     <p className="source-metadata">{report.source.fileName} · SHA-256 {report.source.sha256.slice(0, 16)}…<br />{report.generatedAt} · {report.provider}</p>
   </section>;
 }
 
 /** Shared report composition for the Viewer and the standalone HTML exporter. */
-export function ReportView({ report, allowImport = false, conceptHostOnly = false }: ReportViewProps) {
+export function ReportView({ report, actions, allowImport = false, conceptHostOnly = false }: ReportViewProps) {
   const labels = dictionary[report.reader.language], visuals = visualEntries(report.narrative);
   return <><div className="reading-progress" aria-hidden="true" /><ReportHeader report={report} allowImport={allowImport} labels={labels} />
     <main id="top">
       {report.version === 2 && report.readingContext && <p className="reading-context">{report.reader.language === "zh" ? "从" : "From"} {report.readingContext.parentTitle} · {report.readingContext.conceptTerm}</p>}
       <ReportHero report={report} labels={labels} /><div className="reading-layout"><ReadingSidebar report={report} labels={labels} /><article>
         <RendererSlot name="overview" html={renderOverview(report)} /><Orientation report={report} labels={labels} />
-        {report.narrative.sections.map((section, index) => <ReportSection key={section.id} section={section} index={index} report={report} labels={labels} visuals={visuals} />)}
+        {report.narrative.sections.map((section, index) => <ReportSection key={section.id} section={section} index={index} report={report} labels={labels} visuals={visuals} actions={actions} />)}
         <Verification report={report} labels={labels} />
       </article></div>
     </main><footer><a className="brand" href="#top">VisPaper</a><p>{report.reader.language === "zh" ? "理解一个问题，沿着证据继续追问。" : "Understand the question. Follow the evidence."}</p><a href="#top">↑ TOP</a></footer>

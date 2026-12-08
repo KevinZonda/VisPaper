@@ -1,3 +1,4 @@
+import type { RunEvent, RunFailure } from "./run-events.js";
 import type { PiUsageSummary } from "./usage.js";
 export const defaultViewerUrl = "https://papervis.kevinzonda.com/";
 export interface BridgeConnection { endpoint: string; token: string; report?: string }
@@ -15,6 +16,8 @@ export interface BridgeJob {
   position?: number;
   libraryId?: string;
   piUsage?: PiUsageSummary;
+  checkpoints?: string[];
+  events?: RunEvent[]; failure?: RunFailure; resumeFrom?: "auto" | "review";
 }
 export interface ReadingPosition { anchor: string; label?: string; blockIndex?: number; offset: number; progress: number }
 export interface LibraryEntry {
@@ -31,6 +34,7 @@ export interface BridgeSession {
   jobs: BridgeJob[];
   queue: QueueState;
   initialLibraryId?: string;
+  service?: { version: string; startedAt: string; features: string[]; connections?: { stage: string; connection: string; runtime: string; model?: string }[] };
 }
 export function validateEndpoint(value: string): string {
   const url = new URL(value);

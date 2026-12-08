@@ -6,6 +6,8 @@
 
 ## 快速开始
 
+固定论文的结构、语义、浏览器与人工阅读评测见 [质量评测指南](docs/evaluation.md)。`vispaper eval` 默认离线复查；`--live` / `--judge` 才调用模型，`--browser` 保存桌面和移动端检查结果。
+
 需要 Node.js 22.19+、Python 3，以及已登录的模型 CLI 或 Pi 模型连接。
 
 ```bash
@@ -490,6 +492,37 @@ Kimi 和 mcode 在本机提供 `acp` 子命令；当前 Codex 提供原生 `exec
 这些检查不证明语义正确。例如，某个数出现在引文中，不代表它属于图中标注的方法或指标；两个坐标都在一条引文里，也不证明它们属于同一个观测。启用模型审查时会检查这些配对、表格条件和结构图含义，真实论文仍需核对比较条件、公式与结论。只有截图而没有明确坐标时，继续展示原页。当前不做 OCR、文献综述检索、误差区间重建或任意数值模拟。
 
 工具参考：[Vega-Lite](https://vega.github.io/vega-lite/docs/index.html)、[KaTeX](https://katex.org/docs/api)、[PyMuPDF](https://pymupdf.readthedocs.io/en/latest/)。
+
+## 任务恢复、阅读辅助与质量检查
+
+任务详情显示实际阶段、可复用检查点、审查问题和用量；点击“任务详情”后可刷新或保留该页面地址。网络超时与限流最多重试两次，遵守同一个运行预算；格式修复与事实审查仍有各自的次数限制。
+
+```bash
+vispaper jobs list
+vispaper jobs show <id> --json
+vispaper jobs logs <id> --follow --json
+vispaper jobs retry <id>                 # 复用通过验证的阶段缓存
+vispaper jobs retry <id> --from review   # 使用保存的最终候选重新审查
+vispaper agent status                   # 查看实例、连接与是否需要重启升级
+vispaper agent stop                     # 有运行任务时拒绝停止；--force 显式取消
+vispaper config validate
+vispaper providers test <name>          # 实际请求一次模型
+```
+
+生成会先把已核实的主张组织成 `teaching-plan.json`，保存六节问题、所需背景、主张与证据、可视化用途及教学示例规则，再交给 writer。计划不增加新的科学主张。新报告携带可选 `teachingPlan`，旧报告继续兼容。模型仍须依据原文提供准确数字、坐标与比较条件。
+
+每节的“阅读辅助”可选择具体段落或图形，点击“解释这段”“展开公式”生成独立回答；“对照原文”离线也可用。生成回答和改写需要连接新版本机 Agent 并配置 reviewer，只有明确点击后才调用模型。回答经验证与独立审查，展示出处、教学解释标记和保留条件；阻断错误在预算内修正，失败不会返回正式答案。补充任务可取消，用量进入队列。
+
+“调整本节讲解并保存新版本”只替换所选章节，验证整份报告后独立审查，再将新版本加入书架；其他章节及旧版本保留。书架中的“版本记录与比较”展示同篇论文的不同读者版本和背景补充前快照，可逐节对照变化。CLI 也可比较两个报告：
+
+```bash
+vispaper diff old/report.json new/report.json --json
+vispaper inspect output/paper/report.json --out output/visual-check
+# 或在生成后自动执行相同的浏览器检查：
+vispaper explain paper.pdf --visual-check
+```
+
+`inspect` 需要已连接的 Kimi Browser Extension，保存桌面与手机截图和 `visual-check.json`，检查页面溢出、公式渲染、图表、证据和方法步骤。生成后的 `--visual-check` 在正式产物导出后运行；显示检查失败会返回非零退出码并保留报告与检查结果。阅读器中的“当前页面的显示检查”检查当前视口，提示疑似未排版 LaTeX 和过大的知识图。这些检查分别记录显示问题与事实问题，不把自动化检查通过等同于读者已经理解。
 
 ## 开发验证
 

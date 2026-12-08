@@ -1,3 +1,5 @@
+import { buildTeachingPlan } from "../core/teaching-plan.js";
+import type { RunEvent } from "../core/run-events.js";
 import type { GenerationContext } from "../core/contracts.js";
 export type { GenerationContext } from "../core/contracts.js";
 import { structured } from "./structured.js";
@@ -47,6 +49,7 @@ export interface GenerateOptions {
   signal?: AbortSignal;
   log?: (message: string) => void;
   onUsage?: (usage: PiUsageSummary) => void;
+  onEvent?: (event: RunEvent) => void | Promise<void>;
   agent?: Partial<AgentLimits>;
   resumeCandidate?: Report;
   referenceLoader?: typeof loadBackgroundSource;
@@ -108,7 +111,7 @@ export async function generateReport(options: GenerateOptions): Promise<Report> 
   const log = options.log ?? (() => {});
   const started = new Date().toISOString();
   const run = new AgentRun(options.output, options.agent, options.signal,
-    options.onUsage ?? (usage => log(formatPiUsage(usage))));
+    options.onUsage ?? (usage => log(formatPiUsage(usage))), options.onEvent);
   const resumed = options.resumeCandidate ? parseReport(options.resumeCandidate, false, true) : undefined;
   if (resumed && !options.reviewer) throw new Error("Rechecking a candidate requires a reviewer");
   if (resumed) await archiveReviewHistory(options.output, run.id);
@@ -130,6 +133,7 @@ export async function generateReport(options: GenerateOptions): Promise<Report> 
     const skills = await loadRequiredSkills(options.reader.language);
     log(`Required skills: ${skills.names.join(", ")}`);
     log(resumed ? "Rechecking the saved candidate; keeping its source, analysis and narrative" : "Extracting source text and preserving page images");
+    await run.event({ type: "stage_start", stage: "source" });
     const source = resumed?.source ?? await extractSource(
       options.input,
       options.output,
@@ -137,6 +141,7 @@ export async function generateReport(options: GenerateOptions): Promise<Report> 
     );
     if (options.sourceUrl) source.originUrl = options.sourceUrl;
     await saveJSON(join(options.output, "source.json"), source);
+    await run.event({ type: "stage_complete", stage: "source", cached: !!resumed });
     const totalBytes = source.pages.reduce(
       (n, p) => n + Buffer.byteLength(p.text),
       0,
@@ -207,6 +212,10 @@ export async function generateReport(options: GenerateOptions): Promise<Report> 
       validate: (a) => validateAnalysis(a, source),
     });
     await saveJSON(join(options.output, "analysis.json"), analysis);
+    await run.event({ type: "stage_start", stage: "plan" });
+    const teachingPlan = buildTeachingPlan(analysis, options.reader);
+    await saveJSON(join(options.output, "teaching-plan.json"), teachingPlan);
+    await run.event({ type: "stage_complete", stage: "plan" });
     const imagePages = source.pages.filter((p) => p.image).map((p) => p.number);
     const preview = async (value: unknown, candidateAnalysis = analysis) => {
       const candidate = narrativeSchema.parse(value);
@@ -235,6 +244,8 @@ VISUAL RULES:
 - diagram is a qualitative node-and-edge diagram for module structure, branches and merges. Nodes have unique id, label, detail and evidenceIds; edges have from/to node IDs, label and evidenceIds. Each item's evidenceIds must be listed in the diagram evidenceIds. Layout is automatic; do not supply positions or code. Cycles are allowed when the source supports them.
 - equation shows faithful LaTeX and variable meanings; source shows an original page image, available pages: ${JSON.stringify(imagePages)}.
 Every visual includes label, note and evidenceIds, all referring to existing evidence. Notes explain purpose, conditions and simplifications. Use source when a plot is only available as a screenshot or extraction is ambiguous. Paragraph-only sections need no placeholder visual. Do not output arbitrary HTML, JS, SVG, a freeform Vega specification, or a fabricated simulator.
+TEACHING PLAN (follow the reader questions and visual intent; add no unsupported scientific content):
+${JSON.stringify(teachingPlan)}
 VERIFIED ANALYSIS:
 ${JSON.stringify(analysis)}`,
       validate: (n) => validateNarrative(n, analysis, source),
@@ -268,8 +279,8 @@ ${JSON.stringify(analysis)}`,
         await saveJSON(join(history, `review-${revisions}.raw.json`), review);
         await saveJSON(join(history, `review-${revisions}.gate.json`), gate);
         const errors = gate.blockers;
-        await run.event({ type: "review_end", revision: revisions, policy: gate.policy, errors: errors.length,
-          warnings: gate.warnings.length, modelErrors: review.issues.filter(issue => issue.severity === "error").length });
+        await run.event({ type: "review_end", stage: revisions ? `review-${revisions}` : "review", revision: revisions, policy: gate.policy, errors: errors.length,
+          warnings: gate.warnings.length, issues: [...gate.blockers.map(issue => ({ sectionId: issue.sectionId, message: issue.message, category: issue.category, blocking: true })), ...gate.warnings.map(issue => ({ sectionId: issue.sectionId, message: issue.message, category: issue.category, blocking: false }))], modelErrors: review.issues.filter(issue => issue.severity === "error").length });
         if (!errors.length) {
           warnings.push(
             ...gate.warnings.map(issue => reviewWarning(issue, options.reader.language)),
@@ -375,6 +386,7 @@ ${JSON.stringify(analysis)}`,
     run.assertAvailable();
     const report: Report = {
       version: 2,
+      teachingPlan: buildTeachingPlan(analysis, options.reader),
       generatedAt: new Date().toISOString(),
       provider: resumed?.provider ?? options.provider.name,
       reader: options.reader,
@@ -399,10 +411,12 @@ ${JSON.stringify(analysis)}`,
       },
     };
     log("Report passed generation checks");
+    await run.event({ type: "stage_start", stage: "publication" });
     if (options.onAccepted) await options.onAccepted(report, { runId: run.id, signal: run.signal,
       assertAvailable: () => run.assertAvailable() });
     else await saveJSON(join(options.output, "report.json"), report);
     run.assertAvailable();
+    await run.event({ type: "stage_complete", stage: "publication" });
     await run.event({ type: "run_complete", revisions, budget: run.snapshot() });
     await saveJSON(join(options.output, "run.json"), {
       ...options.runMetadata,

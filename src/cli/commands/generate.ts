@@ -1,3 +1,4 @@
+import { inspectReport } from "./inspect.js";
 import { resolve, join } from "node:path";
 import { explainPaper } from "../../application/explain.js";
 import { prepareInput, inputName } from "../../ingest/input.js";
@@ -58,10 +59,11 @@ export async function generate(context: CliContext, command: "explain" | "review
       onUsage: usage => progress.usage(usage),
     });
     await register(output);
+    const inspection = flags["visual-check"] ? await inspectReport({ ...context, flags: { ...flags, out: join(output, "visual-check") } }, join(output, "report.json"), true) : undefined;
     progress.finish();
     print(
       `\n${artifactText(output)}\nEvidence & intermediate files: ${output}`,
-      artifacts(output),
+      { ...artifacts(output), ...(inspection ? { visualCheck: inspection } : {}) },
     );
   } finally {
     progress.finish();

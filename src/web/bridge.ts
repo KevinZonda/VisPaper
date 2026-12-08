@@ -1,3 +1,4 @@
+import type { AssistanceSelection, AssistanceResult } from "../core/reading-assistance.js";
 import { parseConnection, type BridgeConnection, type BridgeJob, type BridgeSession, type LibraryEntry, type ReadingPosition } from "../core/bridge-protocol.js";
 import type { Report } from "../core/schema.js";
 import type { Concept } from "../core/background-schema.js";
@@ -10,6 +11,7 @@ type OpenReport = (read: () => Promise<string>, label: string, libraryId?: strin
 export function mountBridge(openReport: OpenReport) {
   const view = bridgeStore;
   view.reset();
+  let assistanceSupported = false;
   let connection: BridgeConnection | undefined, generate = false, epoch = 0, job: string | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined, pollRequest = 0;
   const trackedBooks = new WeakMap<Report, { connection: BridgeConnection; id: string }>();
@@ -65,6 +67,7 @@ export function mountBridge(openReport: OpenReport) {
       if (current !== epoch) return;
       if (session.protocol !== 2) throw new Error("此功能需要新版本机桥接，请更新 VisPaper CLI 后重新连接。");
       generate = session.generate;
+      assistanceSupported = !!session.service?.features.includes("reading-assistance") && session.pipeline.review !== null;
       view.patch({ connected: true, generate, reader: { ...session.reader },
         route: `摘录 ${session.pipeline.excerpts} · 分析 ${session.pipeline.analysis} · 讲解 ${session.pipeline.narrative} · 审查 ${session.pipeline.review ?? "关闭"}`,
         message: generate ? "本机 Agent 已连接 · 任务可排队执行，完成后加入书架" : "本机书架已连接 · 阅读模式",
@@ -77,7 +80,7 @@ export function mountBridge(openReport: OpenReport) {
       } else if (destination.book) {
         view.patch({ open: false });
         if (!await openReport(() => readConnected(`library/${destination.book}/report`), "上次阅读的解读", destination.book) && current === epoch) workspace.show("library");
-      } else { view.patch({ open: false }); workspace.show(destination.tab ?? "library"); }
+      } else { view.patch({ open: false }); if (destination.job) workspace.showJob(destination.job); else workspace.show(destination.tab ?? "library"); }
       if (current === epoch) timer = setTimeout(() => void poll(current), 1000);
     } catch (error) { if (current === epoch) disconnected(error instanceof Error ? error.message : String(error)); }
   }
@@ -150,6 +153,35 @@ export function mountBridge(openReport: OpenReport) {
       view.setActions({ connect() {}, submit() {}, cancel() {} }); view.reset();
     },
     canGenerate: () => !!connection && generate,
+    canAssist: () => !!connection && generate && assistanceSupported,
+    async assist(report: Report, selection: Omit<AssistanceSelection, "libraryId">, progress: (text: string) => void, signal: AbortSignal, onUsage?: (usage: PiUsageSummary) => void): Promise<AssistanceResult> {
+      if (!connection || !generate || !assistanceSupported) throw new Error("请连接支持阅读辅助的新版本机 Agent。");
+      const selected = connection, current = epoch;
+      let id: string | undefined;
+      const cancel = () => { if (id) void api(`jobs/${id}`, { method: "DELETE" }, selected).catch(() => {}); };
+      const check = () => { if (signal.aborted || current !== epoch) { cancel(); signal.throwIfAborted(); throw new Error("本机连接已更换。"); } };
+      signal.addEventListener("abort", cancel, { once: true });
+      try {
+        check();
+        let entry = trackedBooks.get(report);
+        if (!entry || entry.connection !== selected) {
+          const saved = await (await api("library", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(report) }, selected)).json() as LibraryEntry;
+          check(); entry = { connection: selected, id: saved.id }; trackedBooks.set(report, entry);
+        }
+        let job = await (await api("assistance", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...selection, libraryId: entry.id }) }, selected)).json() as BridgeJob;
+        id = job.id; check();
+        while (["queued", "running"].includes(job.status)) {
+          if (job.piUsage) onUsage?.(job.piUsage);
+          progress(job.logs.at(-1) ?? "正在根据原文核对解释…");
+          await new Promise(resolve => setTimeout(resolve, 1000)); check();
+          job = await (await api(`jobs/${id}`, {}, selected)).json() as BridgeJob;
+        }
+        check(); if (job.piUsage) onUsage?.(job.piUsage);
+        if (job.status !== "complete") throw new Error(job.error ?? "阅读辅助未完成。");
+        const result = await (await api(`jobs/${id}/answer`, {}, selected)).json() as AssistanceResult;
+        check(); void workspace.refresh(); return result;
+      } finally { signal.removeEventListener("abort", cancel); }
+    },
     connected: () => !!connection && view.getSnapshot().connected,
     async trackReport(report: Report, libraryId?: string): Promise<LibraryEntry | undefined> {
       if (!connection || !view.getSnapshot().connected) return;

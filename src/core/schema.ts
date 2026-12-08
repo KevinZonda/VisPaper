@@ -1,3 +1,4 @@
+import { teachingPlanSchema, type TeachingPlan } from "./teaching-plan.js";
 import { z } from "zod";
 import { backgroundSchema, conceptPlanSchema, readingContextSchema, type Background, type ReadingContext } from "./background-schema.js";
 import { overviewSchema } from "./overview-schema.js";
@@ -253,7 +254,7 @@ interface ReportBase {
   verification: { passed: boolean; checks: string[]; warnings: string[] };
 }
 export interface ReportV1 extends ReportBase { version: 1; narrative: LegacyNarrative; }
-export interface ReportV2 extends ReportBase { version: 2; narrative: BlockNarrative; background?: Background; readingContext?: ReadingContext; }
+export interface ReportV2 extends ReportBase { version: 2; narrative: BlockNarrative; background?: Background; readingContext?: ReadingContext; teachingPlan?: TeachingPlan; }
 export type Report = ReportV1 | ReportV2;
 
 // Reports are also opened directly in the browser, outside the generation pipeline.
@@ -299,7 +300,7 @@ export const reportV1Schema = z.object({
   }).strict(),
 }).strict();
 export const reportV2Schema = reportV1Schema.extend({
-  version: z.literal(2), narrative: narrativeSchema, background: backgroundSchema.optional(), readingContext: readingContextSchema.optional(),
+  version: z.literal(2), narrative: narrativeSchema, background: backgroundSchema.optional(), readingContext: readingContextSchema.optional(), teachingPlan: teachingPlanSchema.optional(),
 }).strict();
 export const reportSchema = z.discriminatedUnion("version", [reportV1Schema, reportV2Schema]);
 

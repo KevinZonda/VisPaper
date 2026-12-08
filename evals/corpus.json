@@ -1,0 +1,177 @@
+{
+  "version": 1,
+  "id": "vispaper-quality-v1",
+  "cases": [
+    {
+      "id": "teaching-text",
+      "title": "Windowed retrieval — fictional teaching text",
+      "kind": "fixture",
+      "tags": [
+        "fictional",
+        "short",
+        "comparison"
+      ],
+      "source": {
+        "path": "tests/fixtures/teaching-paper.md",
+        "sha256": "4ea4685739240a3a068922f09fad67fe236d6b4828a5ec9b44794f87d72a1793"
+      },
+      "snapshot": "teaching",
+      "expected": "report",
+      "rubric": [
+        "Keep the same three seed passages and ranking function, then attach one neighbor on each side within the same document and merge overlaps.",
+        "The 72/100 and 84/100 values measure retrieval of both the answer and its condition; they do not measure answer-generation accuracy.",
+        "Preserve the larger context cost and the absence of latency, confidence intervals and repeated-run variance."
+      ]
+    },
+    {
+      "id": "teaching-pdf",
+      "title": "Windowed retrieval — fictional PDF",
+      "kind": "fixture",
+      "tags": [
+        "fictional",
+        "pdf",
+        "extraction"
+      ],
+      "source": {
+        "path": "tests/fixtures/teaching-paper.pdf",
+        "sha256": "b0cc02eb19ad448e02400994b92c8ff27d3b4a23ba53b15c98cd646e2dab0baf"
+      },
+      "snapshot": "teaching",
+      "expected": "report",
+      "rubric": [
+        "Keep the same three seed passages and ranking function, then attach one neighbor on each side within the same document and merge overlaps.",
+        "The 72/100 and 84/100 values measure retrieval of both the answer and its condition; they do not measure answer-generation accuracy.",
+        "Preserve the larger context cost and the absence of latency, confidence intervals and repeated-run variance."
+      ]
+    },
+    {
+      "id": "components",
+      "title": "Tables, formulas and paired plots — fictional fixture",
+      "kind": "fixture",
+      "tags": [
+        "fictional",
+        "table",
+        "plot",
+        "formula",
+        "method-walkthrough"
+      ],
+      "source": {
+        "path": "tests/fixtures/blocks-paper.md",
+        "sha256": "5dff3d81077082a95b3b08b6f597711582fd11d176d4c5d91bb9fa50fdb191ff"
+      },
+      "snapshot": "components",
+      "expected": "report",
+      "rubric": [
+        "Keep the same three seed passages and ranking function, then attach one neighbor on each side within the same document and merge overlaps.",
+        "The 72/100 and 84/100 values measure retrieval of both the answer and its condition; they do not measure answer-generation accuracy.",
+        "Preserve the larger context cost and the absence of latency, confidence intervals and repeated-run variance.",
+        "Keep plot x/y pairs, method labels, units and comparison conditions together. Connected observations are not extra measurements.",
+        "Explain the running example step by step and preserve the input, operation and output of each method step."
+      ]
+    },
+    {
+      "id": "image-only",
+      "title": "Image-only PDF — expected OCR rejection",
+      "kind": "fixture",
+      "tags": [
+        "fictional",
+        "scan",
+        "expected-rejection"
+      ],
+      "source": {
+        "path": "evals/fixtures/image-only.pdf",
+        "sha256": "113baa9773a29620b412995285ae767499ba03258c3bfc2a88f42a123f1c7189"
+      },
+      "expected": "ocr_required",
+      "rubric": [
+        "Reject before any model call with a clear message that a usable text layer or OCR is required."
+      ]
+    },
+    {
+      "id": "override-gap-v3",
+      "title": "The Override Gap (arXiv:2604.23750v3)",
+      "kind": "paper",
+      "tags": [
+        "long",
+        "formula",
+        "table",
+        "knowledge-conflict"
+      ],
+      "source": {
+        "path": "examples/2604.23750v3.pdf",
+        "sha256": "9754756cd1ca1f57a4d185176022ec0040703d69d37c026f5b697ab278ed9ac2"
+      },
+      "snapshot": "override-gap",
+      "expected": "report",
+      "rubric": [
+        "Distinguish shifting preference toward the document answer from overriding the pretrained answer; retain the local-response approximation and its conditions.",
+        "Keep semantic-answer scoring separate from substring scoring and distinguish C from C-Deep when reading tables.",
+        "Explain SLB and conflict-aware routing separately and preserve routing and latency costs."
+      ]
+    },
+    {
+      "id": "ppo-v2",
+      "title": "Proximal Policy Optimization Algorithms (arXiv:1707.06347v2)",
+      "kind": "paper",
+      "tags": [
+        "formula",
+        "optimization",
+        "comparison"
+      ],
+      "source": {
+        "url": "https://arxiv.org/pdf/1707.06347v2",
+        "sha256": "e78feadadbdbb0b601b3c2bcc81404722cd431a489b307545f9b7bea1e8c4f5b"
+      },
+      "expected": "report",
+      "rubric": [
+        "Explain the probability ratio and signed advantage in the clipped surrogate objective. Clipping the objective is not a hard constraint on policy ratios.",
+        "Keep sampling from the current policy and multiple minibatch optimization epochs in their correct order.",
+        "Separate the objectives and benchmark settings when describing experimental comparisons."
+      ]
+    },
+    {
+      "id": "dpo-v3",
+      "title": "Direct Preference Optimization: Your Language Model is Secretly a Reward Model (arXiv:2305.18290v3)",
+      "kind": "paper",
+      "tags": [
+        "long",
+        "theory",
+        "formula",
+        "table"
+      ],
+      "source": {
+        "url": "https://arxiv.org/pdf/2305.18290v3",
+        "sha256": "92cb3a2b71362acda98a789b03d88688fd33cf5fcf13f81d2b1de30ee7d3b67a"
+      },
+      "expected": "report",
+      "rubric": [
+        "Explain preferred/rejected response pairs, policy/reference log-probability ratios and beta in the DPO objective.",
+        "Distinguish the implicit reward parameterization from training an additional reward model or running an online PPO loop.",
+        "Preserve the conditions of the reward-policy derivation and separate sentiment, summarization and dialogue comparisons."
+      ]
+    },
+    {
+      "id": "gpo-v3",
+      "title": "GPO: Learning from Critical Steps to Improve LLM Reasoning (arXiv:2509.16456v3)",
+      "kind": "paper",
+      "tags": [
+        "long",
+        "theory",
+        "formula",
+        "table",
+        "branches"
+      ],
+      "source": {
+        "url": "https://arxiv.org/pdf/2509.16456v3",
+        "sha256": "0db26c0a803f785bdb39ae36c6afe64d8f3eb365792f4397359b2783d761089f"
+      },
+      "expected": "report",
+      "rubric": [
+        "Explain estimation of step advantage, selection of a critical step, resetting to the prefix and resampling in the order used in this paper.",
+        "Preserve the signed advantage estimator and selection rule; do not substitute an absolute-value heuristic or a textbook estimator.",
+        "Separate online PPO updates and offline preference-data/DPO branches. Using an objective does not establish an improvement to that objective.",
+        "Distinguish the general definition of a reasoning step from the paper-specific segmentation heuristics and preserve experimental budgets."
+      ]
+    }
+  ]
+}

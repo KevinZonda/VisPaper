@@ -15,7 +15,8 @@ const dependencies: Record<string, string[]> = {
   application: ["application", "agent", "export", "ingest", "core", "runtime"],
   local: ["local", "application", "agent", "ingest", "core", "runtime"],
   fixtures: ["fixtures", "export", "ingest", "core", "runtime"],
-  cli: ["cli", "local", "application", "agent", "export", "fixtures", "ingest", "core", "runtime"],
+  evaluation: ["evaluation", "reader", "application", "agent", "export", "fixtures", "ingest", "core", "runtime"],
+  cli: ["cli", "evaluation", "local", "application", "agent", "export", "fixtures", "ingest", "core", "runtime"],
 };
 
 test("source layers enforce one-way runtime dependencies and browser boundaries", async () => {

@@ -73,7 +73,7 @@ async function openReport(read: () => Promise<string>, label: string, navigation
     currentReport = report; reading = tracked; restoring = true;
     dispose?.();
     shell.showReport();
-    dispose = mountReportView(root, report, { canGenerate: bridge.canGenerate, explain: bridge.explain, enrich: bridge.enrich,
+    dispose = mountReportView(root, report, { canGenerate: bridge.canGenerate, canAssist: bridge.canAssist, assist: bridge.assist, explain: bridge.explain, enrich: bridge.enrich,
       updated: value => { if (currentReport === value) currentText = JSON.stringify(value); },
       openRelated: (text, label) => openReport(async () => text, label, "child") }, { allowImport: true });
     const back = root.querySelector<HTMLButtonElement>("#return-parent")!;

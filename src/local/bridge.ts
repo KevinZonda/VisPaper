@@ -1,3 +1,9 @@
+import { assistanceSelectionSchema, assistanceContext, type AssistanceResult, type AssistanceSelection } from "../core/reading-assistance.js";
+import { assistReading } from "../agent/assist.js";
+import { saveJSON } from "../runtime/files.js";
+import { compareReports } from "../core/report-diff.js";
+import type { RunEvent } from "../core/run-events.js";
+import { loadReviewCandidate } from "../agent/recheck.js";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { mkdir, readFile, writeFile, rm } from "node:fs/promises";
@@ -35,10 +41,12 @@ export interface BridgeTask {
   input: string; output: string; reader: Config["reader"]; signal: AbortSignal;
   log: (message: string) => void; readingContext?: ReadingContext;
   onUsage: (usage: PiUsageSummary) => void;
+  onEvent?: (event: RunEvent) => void | Promise<void>; resumeFrom?: "auto" | "review";
 }
 export interface BridgeOptions {
   config: Config; output: string; port?: number; viewer?: string; report?: string; generate?: boolean;
   execute?: (task: BridgeTask) => Promise<void>; cacheIdentity?: string;
+  assist?: (task: BridgeTask, report: Report, selection: AssistanceSelection) => Promise<AssistanceResult>;
   enrich?: (task: BridgeTask, report: Report, index: number) => Promise<Background>;
   stateDirectory?: string; concurrency?: number; libraryRoots?: string[];
 }
@@ -52,11 +60,12 @@ export async function executeBridgeTask(config: Config, task: BridgeTask, limite
   const connection = (name: string) => {
     const provider = createAIProvider(getProfile(config, name), name); return limiter ? limiter.wrap(provider) : provider;
   };
-  const prepared = await prepareInput(task.input, task.output, task.signal);
+  const candidate = task.resumeFrom === "review" ? await loadReviewCandidate(task.output, { reader: task.reader, provider: config.pipeline.analysis }) : undefined;
+  const prepared = candidate ? { file: task.input, url: undefined } : await prepareInput(task.input, task.output, task.signal);
   await explainPaper({ input: prepared.file, sourceUrl: prepared.url, output: task.output,
     provider: connection(config.pipeline.analysis), excerpts: connection(config.pipeline.excerpts), writer: connection(config.pipeline.narrative),
     reviewer: config.pipeline.review === null ? undefined : connection(config.pipeline.review), reader: task.reader,
-    format: "json", signal: task.signal, log: task.log, onUsage: task.onUsage, agent: config.agent, readingContext: task.readingContext });
+    format: "json", signal: task.signal, log: task.log, onUsage: task.onUsage, agent: config.agent, readingContext: task.readingContext, onEvent: task.onEvent, resumeCandidate: candidate?.report });
 }
 export async function startBridge(options: BridgeOptions) {
   const viewer = new URL(options.viewer ?? defaultViewerUrl);
@@ -67,9 +76,22 @@ export async function startBridge(options: BridgeOptions) {
   await mkdir(output, { recursive: true });
   const library = new LocalLibrary(directory);
   const limiter = new ProviderLimiter(options.config.queue.providerConcurrency, options.concurrency ?? options.config.queue.concurrency);
-  const queue = new TaskQueue(directory, async (payload, signal, log, onUsage) => {
+  const queue = new TaskQueue(directory, async (payload, signal, log, onUsage, onEvent) => {
     await mkdir(payload.output, { recursive: true });
-    const task: BridgeTask = { ...payload, signal, log, onUsage };
+    const task: BridgeTask = { ...payload, signal, log, onUsage, onEvent };
+    if (payload.assistance) {
+      const selection = payload.assistance, report = await library.read(selection.libraryId);
+      if (!payload.config.pipeline.review) throw new Error("阅读辅助需要配置事实审查连接。");
+      const connection = (name: string) => limiter.wrap(createAIProvider(getProfile(payload.config, name), name));
+      const result = options.assist ? await options.assist(task, report, selection) : await assistReading({
+        report, selection, output: payload.output, writer: connection(payload.config.pipeline.narrative), reviewer: connection(payload.config.pipeline.review),
+        signal, log, onUsage, onEvent, agent: payload.config.agent,
+      });
+      signal.throwIfAborted();
+      const libraryId = result.report ? (await library.add(result.report)).id : selection.libraryId;
+      await saveJSON(join(payload.output, "assistance.json"), { ...result, libraryId });
+      return libraryId;
+    }
     if (payload.prerequisite) {
       const { libraryId, index } = payload.prerequisite, report = await library.read(libraryId);
       signal.throwIfAborted();
@@ -77,7 +99,7 @@ export async function startBridge(options: BridgeOptions) {
       const connection = (name: string) => limiter.wrap(createAIProvider(getProfile(payload.config, name), name));
       if (!options.enrich && !payload.config.pipeline.review) throw new Error("请先配置 review provider，补充解释需要事实审查。");
       const background = options.enrich ? await options.enrich(task, report, index) : await enrichPrerequisite({
-        report, index, output: payload.output, signal, log, onUsage, agent: payload.config.agent,
+        report, index, output: payload.output, signal, log, onUsage, onEvent, agent: payload.config.agent,
         planner: connection(payload.config.pipeline.analysis), writer: connection(payload.config.pipeline.narrative),
         reviewer: connection(payload.config.pipeline.review!),
       });
@@ -96,6 +118,7 @@ export async function startBridge(options: BridgeOptions) {
     if (options.report) initialLibraryId = (await library.addFile(options.report)).id;
     for (const root of options.libraryRoots ?? []) await library.importDirectory(root);
   } catch (error) { await queue.close(); throw error; }
+  const service = { version: (JSON.parse(await readFile(packagePath("package.json"), "utf8")) as {version: string}).version, startedAt: new Date().toISOString(), features: ["run-events", "checkpoints", "job-details", "reading-assistance", "versions"], connections: Object.entries(options.config.pipeline).flatMap(([stage, connection]) => { if (!connection) return []; const profile = getProfile(options.config, connection); return [{ stage, connection, runtime: profile.runtime, model: profile.model }]; }) };
   const token = randomBytes(32).toString("hex");
   let endpoint = "", closing = false, shutdown: Promise<void> | undefined, discoveryOwner: string | undefined;
   const json = (response: ServerResponse, status: number, value: unknown): void => {
@@ -138,8 +161,16 @@ export async function startBridge(options: BridgeOptions) {
       await queue.refresh();
       if (request.method === "GET" && url.pathname === "/v1/session") {
         json(response, 200, { protocol: 2, generate: !!options.generate, reader: options.config.reader,
-          pipeline: options.config.pipeline, jobs: queue.list(), queue: queue.state(), initialLibraryId }); return;
+          pipeline: options.config.pipeline, jobs: queue.list(), queue: queue.state(), initialLibraryId, service }); return;
       }
+      if (request.method === "POST" && url.pathname === "/v1/service/stop") {
+        if (!options.generate) throw new HttpError(403, "此连接不能停止 Agent");
+        const data = z.object({ force: z.boolean().optional() }).strict().parse(JSON.parse((await body(request, 4096)).toString("utf8")));
+        if (queue.state().running && !data.force) throw new HttpError(409, "仍有运行中的任务；完成后再停止，或显式使用 --force。");
+        closing = true; queue.stopAccepting();
+        json(response, 202, { stopping: true }); setImmediate(() => { void closeBridge().catch(console.error); }); return;
+      }
+      if (request.method === "GET" && url.pathname === "/v1/jobs") { json(response, 200, { jobs: queue.list(), queue: queue.state() }); return; }
       if (request.method === "GET" && url.pathname === "/v1/library") {
         json(response, 200, { entries: await library.list(url.searchParams.get("q") ?? "", url.searchParams.get("recent") === "1") }); return;
       }
@@ -148,6 +179,16 @@ export async function startBridge(options: BridgeOptions) {
         let report;
         try { report = parseReport(raw, true); } catch (error) { throw new HttpError(400, error instanceof Error ? error.message : String(error)); }
         json(response, 200, await library.add(report)); return;
+      }
+      const versionRoute = /^\/v1\/library\/([a-f0-9]{64})\/(versions|diff)$/.exec(url.pathname);
+      if (versionRoute && request.method === "GET") {
+        const id = versionRoute[1]!;
+        if (versionRoute[2] === "versions") json(response, 200, { versions: await library.versions(id) });
+        else {
+          const target = url.searchParams.get("book") ?? id;
+          json(response, 200, compareReports(await library.readVersion(target, url.searchParams.get("revision") ?? undefined), await library.read(id)));
+        }
+        return;
       }
       const book = /^\/v1\/library\/([a-f0-9]{64})\/(report|reading)$/.exec(url.pathname);
       if (book?.[2] === "report" && request.method === "GET") { json(response, 200, await library.read(book[1]!)); return; }
@@ -163,7 +204,20 @@ export async function startBridge(options: BridgeOptions) {
       if (action && request.method === "POST") {
         if (!options.generate) throw new HttpError(403, "此连接只用于阅读");
         if (!queue.get(action[1]!)) throw new HttpError(404, "任务不存在");
-        json(response, 202, await (action[2] === "retry" ? queue.retry(action[1]!) : queue.prioritize(action[1]!))); return;
+        const raw = await body(request, 4096);
+        const data = z.object({ from: z.enum(["auto", "review"]).optional() }).strict().parse(raw.length ? JSON.parse(raw.toString("utf8")) : {});
+        if (data.from === "review") {
+          const payload = queue.payload(action[1]!)!;
+          if (payload.prerequisite || payload.assistance || !payload.config.pipeline.review) throw new HttpError(400, "此任务不能从 review 恢复");
+          await loadReviewCandidate(payload.output, { reader: payload.reader, provider: payload.config.pipeline.analysis });
+        }
+        json(response, 202, await (action[2] === "retry" ? queue.retry(action[1]!, data.from) : queue.prioritize(action[1]!))); return;
+      }
+      const answerRoute = /^\/v1\/jobs\/([a-f0-9-]{36})\/answer$/.exec(url.pathname);
+      if (answerRoute && request.method === "GET") {
+        const job = queue.get(answerRoute[1]!), payload = queue.payload(answerRoute[1]!);
+        if (job?.status !== "complete" || !payload?.assistance) throw new HttpError(404, "补充回答尚未完成");
+        json(response, 200, JSON.parse(await readFile(join(payload.output, "assistance.json"), "utf8"))); return;
       }
       const match = /^\/v1\/(jobs|reports)\/([a-zA-Z0-9-]{1,80})$/.exec(url.pathname);
       if (match && request.method === "GET") {
@@ -212,6 +266,18 @@ export async function startBridge(options: BridgeOptions) {
         if (job.id !== id || (job.reused && job.status === "complete")) await rm(jobOutput, { recursive: true, force: true });
         json(response, job.reused && job.status === "complete" ? 200 : 202, job); return;
       }
+      if (url.pathname === "/v1/assistance" && request.method === "POST") {
+        if (!options.generate) throw new HttpError(403, "请连接可生成内容的本机 Agent。");
+        if (!options.config.pipeline.review) throw new HttpError(400, "阅读辅助需要先配置事实审查连接。");
+        const selection = assistanceSelectionSchema.parse(JSON.parse((await body(request, 8192)).toString("utf8")));
+        const report = await library.read(selection.libraryId);
+        assistanceContext(report, selection);
+        const id = randomUUID(), key = createHash("sha256").update(JSON.stringify({ operation: "assistance-v1", selection,
+          source: report.source.sha256, generatedAt: report.generatedAt, analysis: report.analysis, narrative: report.narrative, pipeline: options.config.pipeline, providers: options.config.providers, overrides: options.cacheIdentity })).digest("hex");
+        const job = await queue.enqueue(key, `${selection.action === "rewrite" ? "改写章节" : selection.action === "equation" ? "展开公式" : "阅读解释"} · ${selection.sectionId}`,
+          { input: `library:${selection.libraryId}`, output: join(output, id), reader: report.reader, config: structuredClone(options.config), assistance: selection }, undefined, id);
+        json(response, job.status === "complete" ? 200 : 202, job); return;
+      }
       if (url.pathname === "/v1/prerequisites" && request.method === "POST") {
         if (!options.generate) throw new HttpError(403, "此连接只用于阅读；请连接可生成内容的本机 Agent。");
         const data = z.object({ libraryId: z.string().regex(/^[a-f0-9]{64}$/), index: z.number().int().min(0).max(7) }).strict()
@@ -232,6 +298,18 @@ export async function startBridge(options: BridgeOptions) {
         : message === "Book not found" ? 404 : /只能|只有|相同任务|100 个/.test(message) ? 409 : 500, { error: message });
     }
   });
+  function closeBridge(): Promise<void> {
+      if (shutdown) return shutdown; closing = true; queue.stopAccepting();
+      shutdown = (async () => {
+        // Remove pairing data while this process still owns the queue lock.
+        try { if (discoveryOwner) await forgetBridge(directory, discoveryOwner); }
+        finally {
+          try { await queue.close(); }
+          finally { await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve())); }
+        }
+      })();
+      return shutdown;
+  }
   server.requestTimeout = 120000;
   try { await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(options.port ?? 0, "127.0.0.1", resolve); }); }
   catch (error) { await queue.close(); throw error; }
@@ -243,16 +321,5 @@ export async function startBridge(options: BridgeOptions) {
   const connection = { endpoint, token, ...(options.report ? { report: "initial" } : {}) };
   queue.start();
   return { endpoint, token, url: connectionUrl(viewer.href, connection), localUrl: connectionUrl(`${endpoint}/viewer/`, connection),
-    close(): Promise<void> {
-      if (shutdown) return shutdown; closing = true;
-      shutdown = (async () => {
-        // Remove pairing data while this process still owns the queue lock.
-        try { if (discoveryOwner) await forgetBridge(directory, discoveryOwner); }
-        finally {
-          try { await queue.close(); }
-          finally { await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve())); }
-        }
-      })();
-      return shutdown;
-    } };
+    close: closeBridge };
 }

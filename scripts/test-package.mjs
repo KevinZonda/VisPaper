@@ -281,6 +281,14 @@ try {
   );
   assert.equal(health.pdf.available, true);
   assert.equal(health.providers[0].installed, true);
+  const corpus = JSON.parse(await run(cli, ["eval", "list", "--json"]));
+  assert.equal(corpus.cases.length, 8);
+  const evaluation = JSON.parse(await run(cli, ["eval", "--case", "teaching-text", "--case", "image-only",
+    "--out", join(work, "evaluation"), "--json"]));
+  assert.equal(evaluation.summary.passed, 2);
+  assert.equal(evaluation.summary.expectedRejections.passed, 1);
+  assert.equal(evaluation.summary.qualityIncomplete, 1);
+  assert.equal(evaluation.summary.usage.inputTokens, null);
   const local = JSON.parse(
     await run(cli, [
       "explain",

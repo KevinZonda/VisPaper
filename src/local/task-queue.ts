@@ -1,3 +1,6 @@
+import { assistanceSelectionSchema, type AssistanceSelection } from "../core/reading-assistance.js";
+import { runEventSchema, failureSchema, classifyFailure, type RunEvent } from "../core/run-events.js";
+import { redact } from "../runtime/process.js";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
@@ -11,6 +14,8 @@ import { piUsageSchema } from "../core/usage-schema.js";
 
 export interface QueuePayload {
   input: string; output: string; reader: Config["reader"]; config: Config; readingContext?: ReadingContext;
+  assistance?: AssistanceSelection;
+  resumeFrom?: "auto" | "review";
   prerequisite?: { libraryId: string; index: number };
 }
 interface StoredJob extends BridgeJob { key: string; payload: QueuePayload }
@@ -22,10 +27,12 @@ const savedSchema = z.object({
     logs: z.array(z.string()), error: z.string().optional(), reused: z.boolean().optional(), label: z.string(),
     createdAt: z.string(), startedAt: z.string().optional(), endedAt: z.string().optional(), attempts: z.number().int().nonnegative(),
     libraryId: z.string().regex(/^[a-f0-9]{64}$/).optional(),
-    piUsage: piUsageSchema.optional(),
+    piUsage: piUsageSchema.optional(), events: z.array(runEventSchema).optional(), checkpoints: z.array(z.string()).optional(), failure: failureSchema.optional(), resumeFrom: z.enum(["auto", "review"]).optional(),
     payload: z.object({ input: z.string(), output: z.string(), config: z.custom<Config>(value => !!value && typeof value === "object"),
       reader: z.object({ audience: z.string(), minutes: z.number().int().min(3).max(60), language: z.enum(["zh", "en"]) }),
       readingContext: readingContextSchema.optional(),
+      assistance: assistanceSelectionSchema.optional(),
+      resumeFrom: z.enum(["auto", "review"]).optional(),
       prerequisite: z.object({ libraryId: z.string().regex(/^[a-f0-9]{64}$/), index: z.number().int().min(0).max(7) }).strict().optional() }),
   })),
 });
@@ -42,7 +49,7 @@ export class TaskQueue {
   private release?: () => Promise<void>;
   private shutdown?: Promise<void>;
   constructor(private directory: string,
-    private execute: (payload: QueuePayload, signal: AbortSignal, log: (message: string) => void, onUsage: (usage: PiUsageSummary) => void) => Promise<string>) {}
+    private execute: (payload: QueuePayload, signal: AbortSignal, log: (message: string) => void, onUsage: (usage: PiUsageSummary) => void, onEvent: (event: RunEvent) => Promise<void>) => Promise<string>) {}
   private file() { return join(this.directory, "queue.json"); }
   async init(owner: boolean, concurrency?: number, fallback = 2): Promise<void> {
     this.owner = owner;
@@ -79,7 +86,7 @@ export class TaskQueue {
   }
   private public(job: StoredJob): BridgeJob {
     const { key: _key, payload: _payload, ...value } = job;
-    return { ...value, ...(job.piUsage ? { piUsage: { ...job.piUsage } } : {}), logs: [...value.logs], ...(job.status === "queued" ? { position: this.jobs.filter(item => item.status === "queued").indexOf(job) + 1 } : {}) };
+    return { ...structuredClone(value), ...(job.piUsage ? { piUsage: { ...job.piUsage } } : {}), logs: [...value.logs], ...(job.status === "queued" ? { position: this.jobs.filter(item => item.status === "queued").indexOf(job) + 1 } : {}) };
   }
   list(): BridgeJob[] { return this.jobs.map(job => this.public(job)); }
   state(): QueueState { return { paused: this.paused, concurrency: this.concurrency,
@@ -100,19 +107,26 @@ export class TaskQueue {
         void this.persist().catch(() => {});
       };
       job.status = "running"; job.startedAt = new Date().toISOString(); job.attempts = (job.attempts ?? 0) + 1;
-      delete job.error; delete job.endedAt;
+      delete job.error; delete job.endedAt; delete job.failure;
       const log = (message: string): void => {
         job.logs.push(message.slice(0, 2000)); job.logs.splice(0, Math.max(0, job.logs.length - 50));
         void this.persist().catch(() => {});
       };
+      const onEvent = async (event: RunEvent): Promise<void> => {
+        if (["checkpoint_saved", "checkpoint_restored"].includes(event.type) && event.stage) job.checkpoints = [...new Set([...(job.checkpoints ?? []), event.stage])];
+        job.events ??= []; job.events.push(runEventSchema.parse(event));
+        if (job.events.length > 400) job.events.splice(0, job.events.length - 400);
+        await this.persist();
+      };
       const work = Promise.resolve().then(async () => {
         await this.persist(); controller.signal.throwIfAborted();
-        const libraryId = await this.execute(job.payload, controller.signal, log, onUsage);
+        const libraryId = await this.execute(job.payload, controller.signal, log, onUsage, onEvent);
         controller.signal.throwIfAborted();
         job.libraryId = libraryId; job.status = "complete"; log("讲解已生成，可在书架中阅读。");
       }).catch(error => {
         job.status = controller.signal.aborted ? this.closing ? "interrupted" : "cancelled" : "failed";
-        job.error = controller.signal.aborted ? this.closing ? "Agent 已退出，可重试继续。" : "任务已取消。" : error instanceof Error ? error.message : String(error);
+        job.error = controller.signal.aborted ? this.closing ? "Agent 已退出，可重试继续。" : "任务已取消。" : redact(error instanceof Error ? error.message : String(error));
+        job.failure = classifyFailure(job.error, controller.signal.aborted);
         log(job.error);
       }).finally(async () => {
         job.endedAt = new Date().toISOString();
@@ -127,6 +141,8 @@ export class TaskQueue {
     if (this.error) throw new Error(this.error);
     const pending = this.jobs.find(job => job.key === key && ["queued", "running"].includes(job.status));
     if (pending) { await this.writes; return { ...this.public(pending), reused: true }; }
+    const completedAssistance = payload.assistance && this.jobs.find(job => job.key === key && job.status === "complete");
+    if (completedAssistance) return { ...this.public(completedAssistance), reused: true };
     const saved = cachedId ?? this.jobs.find(job => job.key === key && job.status === "complete")?.libraryId;
     if (!saved && this.jobs.filter(job => job.status === "queued" || job.status === "running").length >= 100) throw new Error("队列已有 100 个待处理任务");
     const job: StoredJob = { id, key, label, payload, createdAt: new Date().toISOString(), attempts: 0,
@@ -142,12 +158,13 @@ export class TaskQueue {
     else if (job.status === "running") { this.active.get(id)?.controller.abort(); job.logs.push("正在取消任务…"); }
     await this.persist(); return this.public(job);
   }
-  async retry(id: string): Promise<BridgeJob> {
+  async retry(id: string, from: "auto" | "review" = "auto"): Promise<BridgeJob> {
     this.assertOwner(); const job = this.find(id);
     if (!["failed", "cancelled", "interrupted"].includes(job.status)) throw new Error("只有失败、取消或中断的任务可以重试");
     if (this.jobs.some(other => other.id !== id && other.key === job.key && ["queued", "running"].includes(other.status))) throw new Error("相同任务已在队列中");
     if (this.jobs.filter(item => item.status === "queued" || item.status === "running").length >= 100) throw new Error("队列已有 100 个待处理任务");
-    job.status = "queued"; delete job.error; delete job.endedAt; delete job.startedAt;
+    job.payload.resumeFrom = from; job.resumeFrom = from;
+    job.status = "queued"; delete job.error; delete job.failure; delete job.endedAt; delete job.startedAt;
     job.logs.push("已重新排队；将复用已验证的阶段缓存。");
     await this.persist(); this.pump(); return this.public(job);
   }
@@ -165,6 +182,7 @@ export class TaskQueue {
   }
   private assertOwner(): void { if (!this.owner || this.closing) throw new Error("此连接只用于阅读"); }
   private find(id: string): StoredJob { const job = this.jobs.find(item => item.id === id); if (!job) throw new Error("任务不存在"); return job; }
+  stopAccepting(): void { this.closing = true; }
   close(): Promise<void> {
     if (this.shutdown) return this.shutdown;
     this.closing = true;

@@ -1,3 +1,4 @@
+import type { ReportVersion, ReportComparison } from "../core/report-diff.js";
 import { createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
@@ -34,9 +35,12 @@ export function mountWorkspace(api: WorkspaceAPI, open: (id: string, label: stri
   function show(next: WorkspaceTab = state.tab): void {
     document.dispatchEvent(new CustomEvent("vispaper-workspace", { detail: { open: true } }));
     clearTimeout(timer);
-    patch({ tab: next, opened: true, query: "" });
+    patch({ tab: next, opened: true, query: "", selectedJob: undefined });
     replaceViewerLocation({ tab: next }, "");
     void refresh(); panel!.scrollIntoView({ behavior: "instant", block: "start" });
+  }
+  function showJob(id?: string): void {
+    show("queue"); patch({ selectedJob: id }); replaceViewerLocation({ tab: "queue", ...(id ? { job: id } : {}) }, "");
   }
   function hide(restore = false): void {
     patch({ opened: false });
@@ -61,6 +65,11 @@ export function mountWorkspace(api: WorkspaceAPI, open: (id: string, label: stri
     }
   }
   const actions = {
+    selectJob: showJob,
+    versions: {
+      async list(id: string) { return (await (await api(`library/${id}/versions`)).json() as { versions: ReportVersion[] }).versions; },
+      async compare(id: string, version: ReportVersion) { return await (await api(`library/${id}/diff?${new URLSearchParams({ book: version.bookId, ...(version.revision ? { revision: version.revision } : {}) })}`)).json() as ReportComparison; },
+    },
     show, close: () => hide(true),
     search(query: string): void {
       request++; patch({ query }); clearTimeout(timer); timer = setTimeout(() => void refresh(), 180);
@@ -74,8 +83,8 @@ export function mountWorkspace(api: WorkspaceAPI, open: (id: string, label: stri
     complete(id: string, completed: boolean): void {
       void operate(`book:${id}`, () => api(`library/${id}/reading`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ completed }) }));
     },
-    task(id: string, action: "cancel" | "retry" | "prioritize"): void {
-      void operate(`task:${id}`, () => api(action === "cancel" ? `jobs/${id}` : `jobs/${id}/${action}`, { method: action === "cancel" ? "DELETE" : "POST" }));
+    task(id: string, action: "cancel" | "retry" | "prioritize", from?: "auto" | "review"): void {
+      void operate(`task:${id}`, () => api(action === "cancel" ? `jobs/${id}` : `jobs/${id}/${action}`, { method: action === "cancel" ? "DELETE" : "POST", ...(from ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify({ from }) } : {}) }));
     },
     pause(): void {
       if (!state.session) return;
@@ -91,7 +100,7 @@ export function mountWorkspace(api: WorkspaceAPI, open: (id: string, label: stri
     if ((event.target instanceof Element ? event.target : null)?.closest("[data-open-library]")) show("library");
   }, { signal: controller.signal });
   return {
-    show, refresh, hide: () => hide(),
+    show, showJob, refresh, hide: () => hide(),
     async update(session: BridgeSession): Promise<void> {
       if (!state.connected) epoch++;
       panel.hidden = false; patch({ session, connected: true });

@@ -17,6 +17,7 @@
 | `src/export/` | Node 端预渲染、独立 HTML 和已验证产物发布 | `index.ts` |
 | `src/runtime/` | 进程、原子 JSON 写入和安装包资源定位 | `process.ts`、`files.ts`、`paths.ts` |
 | `src/fixtures/` | 固定教学材料、组件示例和论文示例 | `demo.ts`、`components-demo.ts` |
+| `src/evaluation/` | 固定语料、独立质量审查、浏览器检查、运行指标与基线比较 | `runner.ts`、`corpus.ts` |
 
 `core` 只依赖自身与 Zod，供浏览器和 Node 共用；`reader` 与 `web` 不导入 Node 模块。`agent` 依赖 `core`、`ingest`、`runtime`，通过 `generateReport()` 产出已验证的 Report，不加载 React、KaTeX、Vega 或 HTML 导出器。各层内部直接导入具体模块，`index.ts` 为调用方提供较小的公共入口。
 
@@ -27,6 +28,8 @@
 `src/cli.ts`、`src/client.ts`、`src/viewer.ts` 保留稳定构建入口。构建先清理 `dist/`，再生成分层模块及 `scripts/compat-entries.json` 中的旧 JavaScript 入口，因此现有 `dist/pipeline.js`、`dist/render.js` 和 `dist/bridge.js` 调用可继续使用。新代码使用分层入口。
 
 `tests/architecture.test.ts` 检查运行时依赖方向、浏览器边界及生成引擎的依赖图；`tests/generation.test.ts` 覆盖独立生成、缓存、预览注入、导出失败与发布前取消。新增模块时同步维护边界检查。
+
+`evaluation` 从应用层运行真实生成，或复查固定快照与已有产物；它不进入生成引擎的依赖图。评测清单、输入文件和报告分别保存哈希，结构检查、独立语义判断、浏览器自动检查及人工阅读判断独立记录。运行指标只读取指定 runId，judge 用量与原生成用量分开；没有记录的指标保持未知。具体命令和解释边界见 [质量评测](evaluation.md)。
 
 ## 连接配置与阶段绑定
 
@@ -181,3 +184,17 @@ Report v2 的可选 `background` 包含概念卡片和实际引用过的原论�
 结构通过意味着数据形状、引文位置和引用关系通过检查。语义是否成立、读者是否理解，需要额外判断。现有独立模型审查不会把含严重问题的报告标为完成；真实论文验收还应检查读者能否复述问题、方法变化、实验条件和限制。
 
 缓存保存通过校验的中间结果。单次失败不会导出新 HTML；运行状态写入 `run.json`。输出目录可能保留上一次成功的 HTML，是否完成当前运行以 `run.json` 为准。
+
+## 运行事件、阅读任务和版本
+
+`core/run-events.ts` 定义公开事件、恢复建议和阶段状态；`AgentRun` 仍保存完整私有 journal，同时向调用方传递只包含许可字段的事件。队列保存每个任务最近 400 条公开事件、检查点与错误类别，CLI 与网页共用这些数据。模型参数、原始提示和缓存路径不进入公开事件。任务详情地址使用 `?tab=queue&job=<uuid>`，刷新后重新读取同一任务。
+
+`agent/structured.ts` 在成功验证后保存缓存与 `.checkpoints/<stage>.json`，记录缓存键、连接、完成时间和 runId。缓存命中仍执行 schema 和语义约束验证，并补建旧缓存缺失的检查点记录。`agent/retry.ts` 仅重试限流与网络失败的模型调用，最多两次退避，取消、步数和 token 预算仍然生效；不把验证和事实错误转成网络重试。`--from review` 读取保存的候选，继续使用既有审查与发布流程。
+
+`core/teaching-plan.ts` 根据已验证的分析生成写作前计划。Report v2 的 `teachingPlan` 可缺省，导入时校验顺序、主张和证据引用。writer 接收计划，最终报告根据修正后的分析更新计划。该步骤本身不产生新的事实或实验数据。
+
+阅读辅助只接受书架 ID、章节 ID、可选内容块序号、固定动作和长度受限的读者要求。服务端从书架快照读取实际材料，浏览器不能指定文件、下载地址、schema 或工具。`agent/assist.ts` 分别执行回答或单节替换、整体验证、独立事实审查及有限修正，复用 AgentRun、用量统计、阶段缓存和受控论文工具。成功后保存 `assistance.json`；答案只通过已完成任务的专用接口返回，章节改写另存完整已验证报告。
+
+书架按同篇 source SHA-256 列出生成版本，背景补充在原子替换前保存旧快照到 `versions/<bookId>/`。`core/report-diff.ts` 将 v1/v2 正文归一化后比较，涵盖章节、逐步示例、摘要、读者设置、背景和证据变化，避免仅因 schema 版本不同就把每节标成修改。比较不修改任何报告。
+
+`reader/layout-audit.ts` 提供浏览器内显示检查；同一逻辑用于阅读器和桌面/手机验收。疑似原始 LaTeX 和过大的知识图作为提示保留，实际渲染错误单独标记。`inspect` 和可选生成后验收保存截图，退出码反映自动检查结果；正式报告的科学验证与这些显示检查分别记录。

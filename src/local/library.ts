@@ -6,6 +6,7 @@ import { z } from "zod";
 import { parseReport } from "../core/report.js";
 import { createPortableReport } from "../ingest/portable.js";
 import { atomicJSON, readJSON, fileLock } from "./local-state.js";
+import type { ReportVersion } from "../core/report-diff.js";
 import type { Report } from "../core/schema.js";
 import type { Background } from "../core/background-schema.js";
 import { mergePrerequisite } from "../core/prerequisites.js";
@@ -48,7 +49,7 @@ export class LocalLibrary {
     const report = parseReport(value, true);
     // Parent navigation belongs to a reading session, not to the shared book.
     const identity = { source: report.source.sha256, generatedAt: report.generatedAt, provider: report.provider,
-      reader: report.reader, analysis: report.analysis, narrative: report.narrative, background: report.version === 2 ? report.background : undefined };
+      reader: report.reader, analysis: report.analysis, narrative: report.narrative, teachingPlan: report.version === 2 ? report.teachingPlan : undefined, background: report.version === 2 ? report.background : undefined };
     const id = createHash("sha256").update(JSON.stringify(identity)).digest("hex");
     return this.update(async entries => {
       const existing = entries.find(entry => entry.id === id);
@@ -81,6 +82,18 @@ export class LocalLibrary {
     if (!/^[a-f0-9]{64}$/.test(id) || !(await this.entries()).some(entry => entry.id === id)) throw new Error("Book not found");
     return parseReport(await readJSON(join(this.directory, "reports", `${id}.json`)), true);
   }
+  async versions(id: string): Promise<ReportVersion[]> {
+    const entries = await this.entries(), current = entries.find(entry => entry.id === id);
+    if (!current) throw new Error("Book not found");
+    const archived = await readJSON(join(this.directory, "versions", id, "index.json")) as ReportVersion[] | undefined;
+    return [...entries.filter(entry => entry.paperId === current.paperId).map(entry => ({ bookId: entry.id, title: entry.title,
+      generatedAt: entry.generatedAt, audience: entry.audience, language: entry.language })), ...(archived ?? [])];
+  }
+  async readVersion(id: string, revision?: string): Promise<Report> {
+    if (!revision) return this.read(id);
+    if (!/^[a-f0-9]{64}$/.test(revision) || !(await this.versions(id)).some(entry => entry.bookId === id && entry.revision === revision)) throw new Error("Version not found");
+    return parseReport(await readJSON(join(this.directory, "versions", id, `${revision}.json`)), true);
+  }
   async enrich(id: string, background: Background, index: number): Promise<void> {
     await this.update(async entries => {
       const entry = entries.find(item => item.id === id);
@@ -88,6 +101,14 @@ export class LocalLibrary {
       const file = join(this.directory, "reports", `${id}.json`);
       const report = parseReport(await readJSON(file), true);
       const enriched = parseReport(mergePrerequisite(report, background, index), true);
+      const revision = createHash("sha256").update(JSON.stringify(report)).digest("hex");
+      const history = join(this.directory, "versions", id);
+      const versions = await readJSON(join(history, "index.json")) as ReportVersion[] | undefined ?? [];
+      if (!versions.some(item => item.revision === revision)) {
+        await atomicJSON(join(history, `${revision}.json`), report);
+        await atomicJSON(join(history, "index.json"), [...versions, { bookId: id, revision, title: report.narrative.title,
+          generatedAt: new Date().toISOString(), audience: report.reader.audience, language: report.reader.language }]);
+      }
       await atomicJSON(file, enriched);
       entry.concepts = [...new Set([...entry.concepts, ...background.concepts.flatMap(item => [item.term, ...item.aliases])])];
     });

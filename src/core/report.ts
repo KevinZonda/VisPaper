@@ -1,3 +1,4 @@
+import { validateTeachingPlan } from "./teaching-plan.js";
 import { reportSchema, inlineImagePattern, type Report } from "./schema.js";
 import { validateAnalysis, validateNarrative } from "./validation.js";
 import { visualEntries } from "./content.js";
@@ -18,6 +19,7 @@ export function parseReport(value: unknown, portable = false, allowDraft = false
   const errors = [
     ...validateAnalysis(report.analysis, report.source),
     ...validateNarrative(report.narrative, report.analysis, report.source),
+    ...(report.version === 2 && report.teachingPlan ? validateTeachingPlan(report.teachingPlan, report.analysis, report.source) : []),
     ...(report.version === 2 && report.background ? validateBackground(report.background, report.analysis, report.source) : []),
   ];
   const pages = report.source.pages.map((page) => page.number);
